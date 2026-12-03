@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## [2.8.16] - 2026-12-03
+
+### Added
+
+- 無新增使用者功能。
+
+### Changed
+
+- 於 `wxt.config.ts` 明確設定 `publicDir: path.resolve('src/public')`，適配 WXT 0.20 預設改由專案根目錄解析 `public/` 的變更。
+
+### Fixed
+
+- 修正 Chrome / Firefox 擴充套件建置產出與上架 ZIP 缺少 `logo.png`、`fonts/*.woff2` 及 `libs/` 靜態資源的問題（解決 Chrome Web Store 上傳警告「上傳的套件缺少圖示檔案 logo.png」）。
+
+### Build
+
+- 版本升級至 `2.8.16`。
+- 未新增 Chrome 權限。
+
 ## [2.8.15] - 2026-12-03
 
 ### Added

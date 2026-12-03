@@ -6,6 +6,7 @@ import { reactSvg } from './vite.react-svg'
 
 export default defineConfig({
   srcDir: path.resolve('src'),
+  publicDir: path.resolve('src/public'),
   outDir: 'output',
   imports: false,
   entrypointsDir: 'app',

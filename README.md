@@ -38,6 +38,7 @@ WebTalk Embed 有純聊天 `webtalk-chat.js` 與含 AI 摘要／對話的 `webta
 
 ## 🆕 近期更新
 
+- 🧩 **修正擴充套件建置缺少 `logo.png` 與字型資源 (v2.8.16)**：於 `wxt.config.ts` 明確指定 `publicDir` 為 `src/public`，修正升級 WXT 0.20 後 `output/chrome-mv3/` 與打包 ZIP 遺漏 `logo.png`、`fonts/*.woff2` 及 `libs/` 導致 Chrome Web Store 上傳失敗的問題；未新增 Chrome 權限。
 - 🔐 **相依套件與安全警報修補 (v2.8.15)**：修補 Dependabot 安全警報 #192（`minimatch` CVE-2026-118764）與 `glob`、`ws`、`cross-spawn` 已知漏洞（`pnpm audit` 零漏洞）；同步升級 `react-markdown` 至 10.1.0、`lucide-react` 至 0.548.0、`@radix-ui/react-presence`、`postcss` 與 `husky`，並清理過時 PR。未新增 Chrome 權限。
 - 🔐 **建置相依套件安全更新 (v2.8.14)**：Vite 升級至 6.4.6，node-forge 升級至 1.4.4，修補 CVE-2026-118662 與 CVE-2026-125332 至 CVE-2026-125335。node-forge 安全覆寫只涵蓋 1.4.3 以下版本；未新增 Chrome 權限。
 - ⚡ **雲端免費 AI 體驗通道與開箱即用 (v2.8.13)**：新增透過 Cloudflare Worker 邊緣端點（`https://webtalk.david888.com/api/webtalk/ai`）提供免費 AI 體驗通道，新安裝使用者無需繁瑣申請或填寫 API Key 即可直接使用網頁摘要與對話；代碼與倉庫 100% 零私鑰暴露，徹底杜絕金鑰洩漏與 GitGuardian 警報。亦支援隨時自備金鑰（BYOK）使用 Groq、Gemini、OpenAI、DeepSeek 等個人帳號；未新增 Chrome 權限。
