@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## [2.8.15] - 2026-12-03
+
+### Added
+
+- 無新增使用者功能。
+
+### Changed
+
+- 整併並推進相依套件版本：`react-markdown` 升級至 `^10.1.0`（於 `Markdown` 與歷史記錄頁改以外層容器套用 `className` 樣式）、`lucide-react` 升級至 `^0.548.0`、`@radix-ui/react-presence` 升級至 `^1.1.5`、`postcss` 升級至 `^8.5.6`、`husky` 升級至 `^9.1.7`。
+
+### Fixed
+
+- 修補 GitHub Dependabot 安全警報 #192（`minimatch` CVE-2026-118764 / GHSA-g3hv-75wg-m249）及 `GHSA-c859-jr93-m5j4`，於 `pnpm-workspace.yaml` 將 `minimatch@>=7 <11.0.8` 覆寫至 `11.0.10`。
+- 一併更新安全覆寫以消除 `pnpm audit` 已知漏洞：`glob@>=9 <14.0.6` 升至 `14.0.7`、`ws@>=8 <9` 升至 `8.23.1`、`cross-spawn@<7` 升至 `6.0.10`、`cross-spawn@>=7 <8` 升至 `7.1.2`。
+
+### Build
+
+- 版本升級至 `2.8.15`。
+- 未新增 Chrome 權限。
+
 ## [2.8.14] - 2026-11-24
 
 ### Added

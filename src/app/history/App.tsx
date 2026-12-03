@@ -105,9 +105,9 @@ const HistoryCard = ({ entry }: { entry: SummaryHistoryEntry }) => {
       {entry.summary && (
         <div className="space-y-2 rounded-2xl border border-border/80 bg-muted/60 p-3 text-sm text-foreground">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Summary</p>
-          <ReactMarkdown remarkPlugins={[remarkGfm]} className="prose prose-sm prose-slate dark:prose-invert text-foreground">
-            {entry.summary}
-          </ReactMarkdown>
+          <div className="prose prose-sm prose-slate dark:prose-invert text-foreground">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{entry.summary}</ReactMarkdown>
+          </div>
         </div>
       )}
       {entry.chatMessages?.length > 0 && (
