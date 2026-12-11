@@ -73,7 +73,7 @@
     "@radix-ui/react-radio-group": "^1.2.1",
     "@radix-ui/react-scroll-area": "^1.2.1",
     "@radix-ui/react-slot": "^1.1.0",
-    "@radix-ui/react-switch": "^1.1.1",
+    "@radix-ui/react-switch": "^1.4.4",
     "@resreq/event-hub": "^1.6.0",
     "@resreq/timer": "^1.1.6",
     "@rtco/client": "^0.3.3",
