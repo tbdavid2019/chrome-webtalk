@@ -694,7 +694,7 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
       {aiTopicSuggestionsEnabled && !privateChatTarget && (
         <div
           className={cn(
-            'rounded-2xl border-[1.5px] border-[#d6bc7c] border-l-4 border-l-[#a9471d] bg-[#faefd4]/75 px-3.5 py-3 shadow-[0_4px_14px_rgba(79,58,14,0.06)] transition-all dark:border-[#2b4a6b] dark:border-l-4 dark:border-l-[#ffb010] dark:bg-[#13273c]',
+            'rounded-2xl border-[1.5px] border-border bg-card/85 px-3.5 py-3 shadow-xs transition-all',
             suggestionsExpanded && 'max-sm:max-h-28 max-sm:overflow-y-auto max-sm:overscroll-contain'
           )}
         >
@@ -727,7 +727,7 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
                   <button
                     key={`${item.label}-${index}`}
                     type="button"
-                    className="h-auto rounded-full border-[1.5px] border-[#17324d] bg-[#ffb010] px-3.5 py-1 text-left font-sans text-[13px] font-bold whitespace-normal text-[#2b251a] shadow-[0_2px_0_#17324d] hover:bg-[#f2a600] hover:-translate-y-0.5 active:translate-y-0 transition-all dark:border-[#ffb010] dark:bg-[#ffb010]/15 dark:text-[#ffb010] dark:shadow-none dark:hover:bg-[#ffb010] dark:hover:text-[#0b1826]"
+                    className="h-auto rounded-full border-[1.5px] border-primary bg-saffron px-3.5 py-1 text-left font-sans text-[13px] font-bold whitespace-normal text-ink shadow-xs hover:bg-saffron/90 hover:-translate-y-0.5 active:translate-y-0 transition-all dark:border-saffron dark:bg-saffron/15 dark:text-saffron dark:shadow-none dark:hover:bg-saffron dark:hover:text-deep-blue-dark"
                     onClick={() => handleInsertSuggestedPrompt(item.prompt)}
                     title={item.prompt}
                   >
@@ -739,7 +739,7 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
           )}
         </div>
       )}
-      <div className="rounded-2xl border-2 border-[#17324d] bg-[#fffefa] p-2.5 shadow-[0_4px_14px_rgba(23,50,77,0.08)] transition-all focus-within:border-[#17324d] focus-within:ring-2 focus-within:ring-[#ffb010]/50 dark:border-[#2b4a6b] dark:bg-[#13273c] dark:focus-within:border-[#ffb010]">
+      <div className="rounded-2xl border-2 border-primary/80 bg-popover p-2.5 shadow-xs transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/40 dark:border-border dark:bg-card dark:focus-within:border-saffron">
         <MessageInput
           ref={shareRef}
           value={message}
@@ -793,7 +793,7 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
             </div>
           </div>
           <Button
-            className="flex h-8.5 min-w-max shrink-0 items-center justify-center rounded-xl border-[1.5px] border-[#17324d] bg-[#17324d] px-3.5 font-sans text-[13px] font-bold text-[#fff9e8] shadow-[0_2px_0_#0f2337] hover:bg-[#0f2337] active:translate-y-0.5 transition-all dark:border-[#ffb010] dark:bg-[#ffb010] dark:text-[#0b1826] dark:shadow-none dark:hover:bg-[#ffc03d]"
+            className="flex h-8.5 min-w-max shrink-0 items-center justify-center rounded-xl border-[1.5px] border-primary bg-primary px-3.5 font-sans text-[13px] font-bold text-primary-foreground shadow-xs hover:bg-primary/90 active:translate-y-0.5 transition-all"
             size="sm"
             disabled={isSending || inputLoading}
             onClick={handleSend}

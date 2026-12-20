@@ -56,11 +56,25 @@ const MessageItem: FC<MessageItemProps> = (props) => {
     : 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
   let content = props.data.body
 
-  // Check if the field exists, compatible with old data.
-  if (props.data.atUsers) {
-    const atUserPositions = props.data.atUsers.flatMap((user) =>
-      user.positions.map((position) => ({ username: user.username, userId: user.userId, position }))
-    )
+  // Check if the field exists, compatible with old data. Bound positions to guard against malformed peer payloads.
+  if (props.data.atUsers?.length) {
+    const bodyLength = content.length
+    const atUserPositions = props.data.atUsers
+      .slice(0, 50)
+      .flatMap((user) =>
+        (Array.isArray(user.positions) ? user.positions : [])
+          .slice(0, 20)
+          .filter(
+            (position): position is [number, number] =>
+              Array.isArray(position) &&
+              Number.isInteger(position[0]) &&
+              Number.isInteger(position[1]) &&
+              position[0] >= 0 &&
+              position[1] >= position[0] &&
+              position[1] < bodyLength
+          )
+          .map((position) => ({ username: user.username, userId: user.userId, position }))
+      )
 
     // Replace from back to front according to position to avoid affecting previous indices.
     atUserPositions

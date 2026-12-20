@@ -113,6 +113,25 @@ export const loadAiApiConfig = async (): Promise<AiApiConfig> => {
   }
 }
 
+export const loadAiConfigMeta = async (): Promise<{
+  provider: ApiProvider
+  hasApiKey: boolean
+  model: string
+  visionModel: string
+}> => {
+  const platformAi = getPlatform().ai
+  if (platformAi.getConfigMeta) {
+    return platformAi.getConfigMeta()
+  }
+  const config = await loadAiApiConfig()
+  return {
+    provider: config.provider,
+    hasApiKey: Boolean(config.apiKey.trim()),
+    model: config.model,
+    visionModel: config.visionModel
+  }
+}
+
 export const requestAiCompletion = async (input: {
   messages: AiChatMessage[]
   provider?: ApiProvider
@@ -126,6 +145,35 @@ export const requestAiCompletion = async (input: {
   signal?: AbortSignal
   timeoutMs?: number
 }): Promise<AiCompletionResult> => {
+  const platformAi = getPlatform().ai
+  if (platformAi.complete && input.apiKey === undefined && input.baseURL === undefined && input.provider === undefined) {
+    if (input.signal?.aborted) {
+      throw input.signal.reason instanceof Error ? input.signal.reason : new Error('Request aborted')
+    }
+    const completion = platformAi.complete({
+      messages: input.messages,
+      route: input.route,
+      tools: input.tools,
+      maxTokens: input.maxTokens,
+      timeoutMs: input.timeoutMs
+    })
+    if (!input.signal) return completion
+    return new Promise<AiCompletionResult>((resolve, reject) => {
+      const onAbort = () => reject(input.signal?.reason instanceof Error ? input.signal.reason : new Error('Request aborted'))
+      input.signal?.addEventListener('abort', onAbort, { once: true })
+      completion.then(
+        (res) => {
+          input.signal?.removeEventListener('abort', onAbort)
+          resolve(res)
+        },
+        (err) => {
+          input.signal?.removeEventListener('abort', onAbort)
+          reject(err)
+        }
+      )
+    })
+  }
+
   const stored = await loadAiApiConfig()
   const provider = input.provider ?? stored.provider
   const rawApiKey = (input.apiKey ?? stored.apiKey).trim()

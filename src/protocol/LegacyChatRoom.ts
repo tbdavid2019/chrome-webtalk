@@ -59,11 +59,17 @@ export interface LegacyHateMessage extends LegacyMessageUser {
   id: string
 }
 
+export interface LegacyAuthProof {
+  pubKey: string
+  sig: string
+}
+
 export interface LegacyRecallMessage extends LegacyMessageUser {
   type: LegacySendType.Recall
   sendTime: number
   id: string
   targetId: string
+  auth?: LegacyAuthProof
 }
 
 export interface LegacyTextMessage extends LegacyMessageUser {
@@ -78,6 +84,7 @@ export interface LegacyTextMessage extends LegacyMessageUser {
   recalledAt?: number
   isPrivate?: boolean
   toUser?: LegacyMessageUser
+  auth?: LegacyAuthProof
 }
 
 export interface LegacyStoredTextMessage extends LegacyMessageUser {
@@ -146,6 +153,11 @@ const LegacyStoredTextMessageSchema = v.object({
   ...LegacyMessageUserSchema
 })
 
+const LegacyAuthProofSchema = v.object({
+  pubKey: v.pipe(v.string(), v.maxLength(512)),
+  sig: v.pipe(v.string(), v.maxLength(512))
+})
+
 const LegacyRoomMessageSchema = v.union([
   v.object({
     type: v.literal(LegacySendType.Text),
@@ -159,6 +171,7 @@ const LegacyRoomMessageSchema = v.union([
     recalledAt: v.optional(v.number()),
     isPrivate: v.optional(v.boolean()),
     toUser: v.optional(v.object(LegacyMessageUserSchema)),
+    auth: v.optional(LegacyAuthProofSchema),
     ...LegacyMessageUserSchema
   }),
   v.object({
@@ -178,6 +191,7 @@ const LegacyRoomMessageSchema = v.union([
     id: v.string(),
     targetId: v.string(),
     sendTime: v.number(),
+    auth: v.optional(LegacyAuthProofSchema),
     ...LegacyMessageUserSchema
   }),
   v.object({

@@ -1,4 +1,7 @@
 import { createWebPlatform } from './web.ts'
+import type { ApiProvider } from '../utils/apiProviders.ts'
+import type { AiChatMessage, AiCompletionResult } from '../utils/aiClient.ts'
+import type { AiToolDefinition } from '../utils/webmcp.ts'
 
 export type PlatformStorageArea = 'local' | 'sync'
 
@@ -18,12 +21,29 @@ export interface PlatformNotificationMessage {
   body: string
 }
 
+export interface PlatformAiCompletionRequest {
+  messages: AiChatMessage[]
+  route?: 'text' | 'vision'
+  tools?: AiToolDefinition[]
+  maxTokens?: number
+  timeoutMs?: number
+}
+
+export interface PlatformAiConfigMeta {
+  provider: ApiProvider
+  hasApiKey: boolean
+  model: string
+  visionModel: string
+}
+
 export interface PlatformAiConfig {
   mode: 'direct' | 'proxy'
   endpoint: string
   apiKey?: string
   model: string
   visionModel: string
+  complete?: (input: PlatformAiCompletionRequest) => Promise<AiCompletionResult>
+  getConfigMeta?: () => Promise<PlatformAiConfigMeta>
 }
 
 export interface PlatformAdapter {

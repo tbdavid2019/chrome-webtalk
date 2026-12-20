@@ -57,30 +57,12 @@ importers:
 
   .:
     dependencies:
-      '@dicebear/adventurer-neutral':
-        specifier: ^9.4.2
-        version: 9.4.2(@dicebear/core@9.4.3)
-      '@dicebear/big-ears-neutral':
-        specifier: ^9.4.2
-        version: 9.4.2(@dicebear/core@9.4.3)
-      '@dicebear/big-smile':
-        specifier: ^9.4.2
-        version: 9.4.2(@dicebear/core@9.4.3)
       '@dicebear/core':
         specifier: ^9.4.3
         version: 9.4.3
-      '@dicebear/lorelei':
-        specifier: ^9.4.2
-        version: 9.4.2(@dicebear/core@9.4.3)
       '@dicebear/lorelei-neutral':
         specifier: ^9.4.3
         version: 9.4.3(@dicebear/core@9.4.3)
-      '@dicebear/notionists':
-        specifier: ^9.4.2
-        version: 9.4.2(@dicebear/core@9.4.3)
-      '@dicebear/pixel-art':
-        specifier: ^9.4.2
-        version: 9.4.2(@dicebear/core@9.4.3)
       '@hookform/resolvers':
         specifier: ^3.9.1
         version: 3.9.1(react-hook-form@7.53.2(react@18.3.1))
@@ -498,48 +480,12 @@ packages:
     engines: {node: '>= 0.10.4'}
     hasBin: true
 
-  '@dicebear/adventurer-neutral@9.4.2':
-    resolution: {integrity: sha512-5xgkG/mNL4j3Q4SJGQLBU/KnU90tng8Ze5ofThD+55wi0oeY/nSAUowg6UFCmHrktjifj/MEx3CQqbpcPWtfIA==}
-    engines: {node: '>=18.0.0'}
-    peerDependencies:
-      '@dicebear/core': ^9.0.0
-
-  '@dicebear/big-ears-neutral@9.4.2':
-    resolution: {integrity: sha512-M8Ozmzza4eY4hpLOYULgJxMYmBA0CsBnrE15/xw6LZkEREXnrX5z0NJsf8hUfdyF6BWZ+RBgzoiav32DAC5zcg==}
-    engines: {node: '>=18.0.0'}
-    peerDependencies:
-      '@dicebear/core': ^9.0.0
-
-  '@dicebear/big-smile@9.4.2':
-    resolution: {integrity: sha512-hmT5i7rcPPhStjZyg28pbIhdTnnMBzK3RObI0vKCpY30EFrzaPkkdDL6Ck5fAFBdvDIW1EpOJkenyR0XPmhgbQ==}
-    engines: {node: '>=18.0.0'}
-    peerDependencies:
-      '@dicebear/core': ^9.0.0
-
   '@dicebear/core@9.4.3':
     resolution: {integrity: sha512-9ITrQI57k3p5hKuU8HZJ1d0kPdrmTKEJDOdlKQ8CpaChbtmnD1R+dtWmNz5IesYThXM8F64pJ0ZvJ2rsY8Hciw==}
     engines: {node: '>=18.0.0'}
 
   '@dicebear/lorelei-neutral@9.4.3':
     resolution: {integrity: sha512-mG7C/mws529ylqls/9CzBGTU86scp/+gUouSB0gjsUPyikoXvm1kCZFQo5L4NAx1e1F5RQeTg4XwCk4NNW7MWg==}
-    engines: {node: '>=18.0.0'}
-    peerDependencies:
-      '@dicebear/core': ^9.0.0
-
-  '@dicebear/lorelei@9.4.2':
-    resolution: {integrity: sha512-YMv6vnriW6VLFDsreKuOnUFFno6SRe7+7X7R7zPY0rZ+MaHX9V3jcioIG+1PSjIHEDfOLUHpr5vd1JBWv8y7UA==}
-    engines: {node: '>=18.0.0'}
-    peerDependencies:
-      '@dicebear/core': ^9.0.0
-
-  '@dicebear/notionists@9.4.2':
-    resolution: {integrity: sha512-ZCySq+nxcD/x4xyYgytcj2N9uY3gxrL+qpnmOdp2BdA221KacVrxlsUPpIgEMqxS2rMmBQXfxg129Pzn4ycIpA==}
-    engines: {node: '>=18.0.0'}
-    peerDependencies:
-      '@dicebear/core': ^9.0.0
-
-  '@dicebear/pixel-art@9.4.2':
-    resolution: {integrity: sha512-peHf7oKICDgBZ8dUyj+txPnS7VZEWgvKE+xW4mNQqBt6dYZIjmva2shOVHn0b1JU+FDxMx3uIkWVixKdUq4WGg==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
       '@dicebear/core': ^9.0.0
@@ -6687,35 +6633,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@dicebear/adventurer-neutral@9.4.2(@dicebear/core@9.4.3)':
-    dependencies:
-      '@dicebear/core': 9.4.3
-
-  '@dicebear/big-ears-neutral@9.4.2(@dicebear/core@9.4.3)':
-    dependencies:
-      '@dicebear/core': 9.4.3
-
-  '@dicebear/big-smile@9.4.2(@dicebear/core@9.4.3)':
-    dependencies:
-      '@dicebear/core': 9.4.3
-
   '@dicebear/core@9.4.3':
     dependencies:
       '@types/json-schema': 7.0.15
 
   '@dicebear/lorelei-neutral@9.4.3(@dicebear/core@9.4.3)':
-    dependencies:
-      '@dicebear/core': 9.4.3
-
-  '@dicebear/lorelei@9.4.2(@dicebear/core@9.4.3)':
-    dependencies:
-      '@dicebear/core': 9.4.3
-
-  '@dicebear/notionists@9.4.2(@dicebear/core@9.4.3)':
-    dependencies:
-      '@dicebear/core': 9.4.3
-
-  '@dicebear/pixel-art@9.4.2(@dicebear/core@9.4.3)':
     dependencies:
       '@dicebear/core': 9.4.3
 

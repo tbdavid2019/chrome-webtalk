@@ -81,7 +81,7 @@ const Header: FC = () => {
   return (
     <div className="relative z-10 flex h-15 items-center justify-between border-b-2 border-primary/15 dark:border-border bg-background dark:bg-card px-4 before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:bg-saffron">
       <div className="flex min-w-0 items-center gap-2.5">
-        <div className="relative flex size-9 shrink-0 items-center justify-center rounded-xl border-2 border-[#17324d] bg-[#ffb010] p-1 shadow-[0_2px_0_#17324d] dark:border-[#ffb010] dark:bg-[#1b3450] dark:shadow-none">
+        <div className="relative flex size-9 shrink-0 items-center justify-center rounded-xl border-2 border-primary bg-saffron p-1 shadow-xs dark:border-saffron dark:bg-popover dark:shadow-none">
           <Avatar className="size-full rounded-md">
             <AvatarImage src={siteInfo.icon} alt="favicon" className="size-full object-contain" />
             <AvatarFallback className="bg-transparent">
@@ -171,7 +171,7 @@ const Header: FC = () => {
         <button
           type="button"
           onClick={handleToggleTheme}
-          className="flex size-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#17324d] bg-[#fffefa] text-[#2b251a] transition-all hover:bg-[#ffb010] active:translate-y-0.5 shadow-[0_2px_0_#17324d] dark:border-[#2b4a6b] dark:bg-[#1b3450] dark:text-[#fff9e8] dark:shadow-none dark:hover:border-[#ffb010] dark:hover:bg-[#ffb010] dark:hover:text-[#0b1826] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-primary bg-popover text-foreground transition-all hover:bg-saffron hover:text-ink active:translate-y-0.5 shadow-xs dark:border-border dark:bg-card dark:shadow-none dark:hover:border-saffron dark:hover:bg-saffron dark:hover:text-deep-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           title={isDark ? '切換為亮色模式' : '切換為深色模式'}
           aria-label="切換深淺模式"
         >
@@ -184,7 +184,7 @@ const Header: FC = () => {
             <PopoverTrigger asChild>
               <button
                 type="button"
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border-[1.5px] border-[#17324d] bg-[#ffb010] px-3 font-sans text-xs font-bold text-[#2b251a] transition-all hover:bg-[#f2a600] active:translate-y-0.5 shadow-[0_2px_0_#17324d] dark:border-[#ffb010] dark:bg-[#ffb010]/20 dark:text-[#ffb010] dark:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border-[1.5px] border-primary bg-saffron px-3 font-sans text-xs font-bold text-ink transition-all hover:bg-saffron/90 active:translate-y-0.5 shadow-xs dark:border-saffron dark:bg-saffron/20 dark:text-saffron dark:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label={text.peopleOnline}
                 title={`${text.peopleOnline} (${cappedChatOnlineCount}) - 點擊查看在線名單`}
               >
@@ -260,7 +260,7 @@ const Header: FC = () => {
         {/* 關閉按鈕（Lucide X，strokeWidth 2） */}
         <button
           onClick={handleClose}
-          className="flex size-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#17324d] bg-[#fffefa] text-[#2b251a] transition-all hover:bg-[#ffb010] active:translate-y-0.5 shadow-[0_2px_0_#17324d] dark:border-[#2b4a6b] dark:bg-[#1b3450] dark:text-[#fff9e8] dark:shadow-none dark:hover:border-[#ffb010] dark:hover:bg-[#ffb010] dark:hover:text-[#0b1826] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-primary bg-popover text-foreground transition-all hover:bg-saffron hover:text-ink active:translate-y-0.5 shadow-xs dark:border-border dark:bg-card dark:shadow-none dark:hover:border-saffron dark:hover:bg-saffron dark:hover:text-deep-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           title="關閉聊天"
           aria-label="關閉聊天"
         >

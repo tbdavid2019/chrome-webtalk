@@ -13,9 +13,9 @@ import '@/assets/styles/tailwind.css'
 
 import { ToastImpl } from '@/domain/impls/Toast'
 import { configurePlatform } from '@/platform'
-import { createExtensionPlatform } from '@/platform/extension'
+import { createTrustedExtensionPlatform } from '@/platform/extension'
 
-configurePlatform(createExtensionPlatform())
+configurePlatform(createTrustedExtensionPlatform())
 
 const store = Remesh.store({
   externs: [BrowserSyncStorageImpl, BrowserLocalStorageImpl, LocalStorageImpl, UserInfoStorageImpl, ToastImpl]

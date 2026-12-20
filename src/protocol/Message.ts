@@ -51,12 +51,18 @@ export interface ProtocolMention extends ProtocolSender {
   positions: [number, number][]
 }
 
+export interface ProtocolAuthProof {
+  pubKey: string
+  sig: string
+}
+
 export interface ProtocolMessageMeta {
   id: string
   hlc: HLC
   sentAt: number
   receivedAt: number
   sender: ProtocolSender
+  auth?: ProtocolAuthProof
 }
 
 export interface ProtocolTextMessage extends ProtocolMessageMeta {
@@ -143,12 +149,18 @@ const ProtocolTextMessageExtensionSchema: v.GenericSchema<ProtocolTextMessageExt
   )
 })
 
+const AuthProofSchema = v.object({
+  pubKey: v.pipe(v.string(), v.maxLength(512)),
+  sig: v.pipe(v.string(), v.maxLength(512))
+})
+
 const MessageMetaSchema = {
   id: v.string(),
   hlc: HLCSchema,
   sentAt: v.number(),
   receivedAt: v.number(),
-  sender: SenderSchema
+  sender: SenderSchema,
+  auth: v.optional(AuthProofSchema)
 }
 
 const ProtocolTextMessageSchema: v.GenericSchema<ProtocolTextMessage> = v.object({

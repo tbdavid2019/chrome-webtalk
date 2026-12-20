@@ -38,6 +38,11 @@ WebTalk Embed 有純聊天 `webtalk-chat.js` 與含 AI 摘要／對話的 `webta
 
 ## 🆕 近期更新
 
+- 🔐 **BYOK 金鑰隔離、P2P 訊息簽章與架構瘦身 (v2.11.0)**：
+  - **API Key 隔離**：Background Service Worker 啟用 `browser.storage.local` `TRUSTED_CONTEXTS`，明文 BYOK API Key 僅留在受信任的擴充頁面與 Service Worker；content script 透過 `messenger` 取得去敏狀態並由背景代發 AI 請求，不再於一般網頁讀取或渲染 API Key。
+  - **P2P 身分簽章**：使用 Web Crypto ECDSA P-256 為聊天與撤回訊息簽章並執行 TOFU（Trust-On-First-Use）金鑰釘選，阻擋同房冒充與未授權撤回（相容舊版未簽章訊息）；同步對 `atUsers[].positions` 加入邊界防護。
+  - **體積瘦身與 Token 統一**：`generateRandomAvatar` 收斂至單一輕量 `@dicebear/lorelei-neutral`（移除 6 套冗餘樣式套件、改用 `TextEncoder`）；拆分 `SummaryPanel` 的文字字典與歷史儲存模組；清除 `Header` / `Footer` / `PanelModeSwitch` 共 89 處硬編碼色碼，全面統一語意 Tailwind Token；未新增 Chrome 權限。
+
 - 🛠️ **Impeccable & EGM 審查修復、統一 Worker Proxy 與無障礙強化 (v2.10.0)**：
   - 移除未同步加固的舊版 Vercel AI Proxy `api/webtalk/ai.ts`，全面統一由 Cloudflare Worker（`https://webtalk.david888.com`）提供 `/api/webtalk/ai`（補齊 UTF-8 位元組上限檢查）。
   - 修復 Embed 預設相對路徑 `/api/webtalk/ai` 在 `aiClient.ts` 必失敗的阻斷性問題、AI Workspace 重複送出兩次 `user` 訊息、遠端 P2P `pageContext.url` 未驗證即 `window.open()`、`AppStatus` 跨分頁 storage 寫入迴圈與 upstream `'text'`/`'history-sync'` 遺漏、`DanmakuImpl` `createRoot()` 洩漏、`App.tsx` 離開房間 stale closure，以及 Safari `scheduleIdle` 漏改兩處。

@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## [2.11.0] - 2026-12-20
+
+### Added
+
+- **BYOK API Key 信任邊界隔離（`TRUSTED_CONTEXTS`）**：`background/index.ts` 啟用 `browser.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })`，並透過型別化 `messenger` 代理非機密 `local` storage 讀寫（嚴格封鎖 `webtalkApiSettings`）、去敏中繼資料 `API_SETTINGS_GET_META` 與背景執行 `AI_COMPLETION`；明文 API Key 不再暴露於任意 `https://*/*` content script。
+- **P2P 訊息身分簽章與 TOFU 金鑰釘選**：新增 `src/utils/p2pAuth.ts` 與 `src/utils/p2pAuth.test.ts`（Web Crypto ECDSA P-256 + SHA-256）；於 `BaseRoom` 自動簽署並驗證 `Text`/`text`/`Recall`/`recall` 訊息，防止同房冒充與未授權撤回（相容未升級的舊版 peer）；協定 Schema 補上可選 `auth` 欄位。
+- `SummaryPanel` 拆分 `src/components/summaryPanelText.ts` 與 `src/components/summaryHistoryStore.ts` 獨立模組。
+
+### Changed
+
+- **Extension Content Script 安全收斂**：`SummaryPanel` 改用 `loadAiConfigMeta()` 且於 Extension 環境點擊設定按鈕時開啟受信任的 `options.html`（不再於宿主網頁 DOM 渲染 API Key 輸入框）；`requestPageSuggestions` 改用 `loadAiConfigMeta()`；`options/main.tsx` 改用 `createTrustedExtensionPlatform()`。
+- **Bundle 瘦身與現代化**：`generateRandomAvatar.ts` 改為單一輕量樣式 `@dicebear/lorelei-neutral`（移除其餘 6 個 `@dicebear/*` 依賴套件，節省約 1.4 MB 原始 SVG 資源）並以 `TextEncoder` 取代棄用 API `unescape()`。
+- **語意 Token 全面統一**：清除 `Header/index.tsx`、`Footer/index.tsx` 與 `PanelModeSwitch.tsx` 中全部 89 處硬編碼 hex 色碼，統一改用語意 Tailwind Tokens（與 `SummaryPanel` 保持一致）。
+- **防禦性強化**：`MessageItem.tsx` 對遠端 `atUsers[].positions` 補齊數量與索引邊界檢查；`BaseRoom.joinRoom()` 改用 `peer.once('open')` 防止重複註冊 listener。
+
+### Build
+
+- 版本升級至 `2.11.0`。
+- 未新增 Chrome 權限（維持 `["storage", "notifications", "tabs"]`）。
+
 ## [2.10.0] - 2026-12-20
 
 ### Added

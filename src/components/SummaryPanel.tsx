@@ -1,14 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useSummarize } from '@/hooks/useSummarize'
 import { getPlatform } from '@/platform'
-import { loadApiSettings } from '@/utils/apiSettingsStorage'
 import { type ApiProvider } from '@/utils/apiProviders'
 import type { MobilePlacement } from '@/app/embed/options'
 import { resolveEmbedPanelStyle } from '@/app/content/views/AppMain/panelStyle'
 import { Markdown } from '@/components/Markdown'
 import { motion } from 'framer-motion'
 import { nanoid } from 'nanoid'
-import { ChatMessage, SummaryHistoryEntry, HISTORY_STORAGE_KEY, HISTORY_LIMIT } from '@/types/summaryHistory'
+import type { ChatMessage, SummaryHistoryEntry } from '@/types/summaryHistory'
 import { useRemeshDomain, useRemeshQuery, useRemeshSend } from 'remesh-react'
 import AppStatusDomain from '@/domain/AppStatus'
 import { ToastImpl } from '@/domain/impls/Toast'
@@ -30,6 +29,7 @@ import {
   blobToBase64,
   cn,
   compressImage,
+  loadAiConfigMeta,
   requestAiChatReply,
   requestPageSuggestions,
   resolveAppLocale,
@@ -39,7 +39,12 @@ import ImageButton from '@/app/content/components/ImageButton'
 import PanelModeSwitch from '@/app/content/components/PanelModeSwitch'
 import MessageInput from '@/app/content/components/MessageInput'
 import WebMcpToolsPanel from '@/components/WebMcpToolsPanel'
-import ApiSettingsForm from '@/app/options/components/ApiSettingsForm'
+import { SUMMARY_TEXT, type SummaryLang } from '@/components/summaryPanelText'
+import {
+  findHistoryEntryByUrl,
+  persistSummaryHistoryEntry,
+  removeSummaryHistoryEntry
+} from '@/components/summaryHistoryStore'
 
 type SummaryPanelProps = {
   onClose: () => void
@@ -49,137 +54,10 @@ type SummaryPanelProps = {
   onMouseDown?: React.MouseEventHandler<HTMLDivElement>
 }
 
-type Lang = 'zh_TW' | 'zh_CN' | 'en'
-
 interface ChatImageAttachment {
   id: string
   name: string
   dataUrl: string
-}
-
-const SUMMARY_TEXT: Record<
-  Lang,
-  {
-    title: string
-    chatTab: string
-    aiTab: string
-    summarySectionTitle: string
-    subtitle: string
-    noContent: string
-    summarize: string
-    loading: string
-    retry: string
-    copy: string
-    copied: string
-    copyFail: string
-    markdown: string
-    clear: string
-    clearConfirm: string
-    history: string
-    settings: string
-    close: string
-    noText: string
-    pageFail: string
-    needApiKey: string
-    suggestedTitle: string
-    suggestionsLoading: string
-    chatPlaceholder: string
-    send: string
-    thinking: string
-    imageReadFailed: string
-    imagePreviewTitle: string
-  }
-> = {
-  zh_TW: {
-    title: 'WebTalk AI',
-    chatTab: '聊天',
-    aiTab: 'AI',
-    summarySectionTitle: '網頁摘要',
-    subtitle: '整理本頁重點並支援追問對話',
-    noContent: '點擊下方按鈕以濃縮並分析此網頁重點。',
-    summarize: '產生摘要',
-    loading: '產生中…',
-    retry: '重新產生',
-    copy: '複製摘要',
-    copied: '已複製摘要',
-    copyFail: '複製失敗，請重試',
-    markdown: '匯出 Markdown',
-    clear: '清除紀錄',
-    clearConfirm: '確定要清除目前的摘要與追問紀錄嗎？',
-    history: '歷史紀錄',
-    settings: 'AI 設定',
-    close: '關閉 AI 面板',
-    noText: '找不到可供摘要的網頁文字內容。',
-    pageFail: '無法讀取目前網頁內容，請重新整理後再試。',
-    needApiKey: '請先設定此供應商的 API Key（僅 Groq 支援免費體驗額度）。',
-    suggestedTitle: '推薦問題',
-    suggestionsLoading: '正在依本頁內容產生推薦問題…',
-    chatPlaceholder: '針對這個網頁或摘要繼續提問…',
-    send: '送出',
-    thinking: '思考中…',
-    imageReadFailed: '圖片處理失敗，請換一張圖片再試。',
-    imagePreviewTitle: '待傳送圖片'
-  },
-  zh_CN: {
-    title: 'WebTalk AI',
-    chatTab: '聊天',
-    aiTab: 'AI',
-    summarySectionTitle: '网页摘要',
-    subtitle: '整理本页重点并支持追问对话',
-    noContent: '点击下方按钮以浓缩并分析此网页重点。',
-    summarize: '生成摘要',
-    loading: '生成中…',
-    retry: '重新生成',
-    copy: '复制摘要',
-    copied: '已复制摘要',
-    copyFail: '复制失败，请重试',
-    markdown: '导出 Markdown',
-    clear: '清除记录',
-    clearConfirm: '确定要清除当前的摘要与追问记录吗？',
-    history: '历史记录',
-    settings: 'AI 设置',
-    close: '关闭 AI 面板',
-    noText: '找不到可供摘要的网页文字内容。',
-    pageFail: '无法读取当前网页内容，请刷新后再试。',
-    needApiKey: '请先设置此供应商的 API Key（仅 Groq 支持免费体验额度）。',
-    suggestedTitle: '推荐问题',
-    suggestionsLoading: '正在根据本页内容生成推荐问题…',
-    chatPlaceholder: '针对这个网页或摘要继续提问…',
-    send: '发送',
-    thinking: '思考中…',
-    imageReadFailed: '图片处理失败，请换一张图片再试。',
-    imagePreviewTitle: '待发送图片'
-  },
-  en: {
-    title: 'WebTalk AI',
-    chatTab: 'Chat',
-    aiTab: 'AI',
-    summarySectionTitle: 'Page summary',
-    subtitle: 'Key points and follow-up Q&A',
-    noContent: 'Click below to summarize and analyze this page.',
-    summarize: 'Summarize',
-    loading: 'Summarizing…',
-    retry: 'Regenerate',
-    copy: 'Copy summary',
-    copied: 'Summary copied',
-    copyFail: 'Copy failed',
-    markdown: 'Export Markdown',
-    clear: 'Clear',
-    clearConfirm: 'Clear the current summary and follow-up conversation?',
-    history: 'History',
-    settings: 'AI settings',
-    close: 'Close AI panel',
-    noText: 'No readable text found on this page.',
-    pageFail: 'Unable to read this page. Try reloading.',
-    needApiKey: 'Please configure an API key for this provider (only Groq offers the free starter quota).',
-    suggestedTitle: 'Suggested prompts',
-    suggestionsLoading: 'Generating suggestions for this page…',
-    chatPlaceholder: 'Ask a follow-up question about this page…',
-    send: 'Send',
-    thinking: 'Thinking…',
-    imageReadFailed: 'Failed to process the image.',
-    imagePreviewTitle: 'Attached images'
-  }
 }
 
 export const SummaryPanel: React.FC<SummaryPanelProps> = ({
@@ -196,12 +74,11 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
   const userInfoDomain = useRemeshDomain(UserInfoDomain())
   const userInfo = useRemeshQuery(userInfoDomain.query.UserInfoQuery())
 
-  const [language, setLanguage] = useState<Lang>(() => resolveAppLocale(userInfo?.language))
+  const [language, setLanguage] = useState<SummaryLang>(() => resolveAppLocale(userInfo?.language))
   const { summarize, loading, summary, clearSummary, restoreSummary } = useSummarize()
   const [pageText, setPageText] = useState('')
-  const [apiKey, setApiKey] = useState(aiConfig.apiKey || '')
+  const [hasStoredApiKey, setHasStoredApiKey] = useState(Boolean(aiConfig.apiKey))
   const [apiProvider, setApiProvider] = useState<ApiProvider>('groq')
-  const [showApiSettings, setShowApiSettings] = useState(false)
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
   const [chatError, setChatError] = useState<{ message: string; retryPrompt?: string } | null>(null)
   const [summaryError, setSummaryError] = useState<string | null>(null)
@@ -226,7 +103,7 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
 
   const text = SUMMARY_TEXT[language]
   const aiProxyEnabled = aiConfig.mode === 'proxy'
-  const hasApiKey = aiProxyEnabled || Boolean(apiKey.trim()) || apiProvider === 'groq'
+  const hasApiKey = aiProxyEnabled || hasStoredApiKey || apiProvider === 'groq'
   const aiTopicSuggestionsEnabled = userInfo?.aiTopicSuggestionsEnabled !== false
   const embedPanelStyle = isEmbed ? resolveEmbedPanelStyle(isMobile, mobilePlacement) : undefined
   const pageHost = useMemo(() => {
@@ -263,11 +140,11 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
   const reloadApiSettings = async () => {
     if (aiProxyEnabled) return
     try {
-      const settings = await loadApiSettings()
-      setApiProvider(settings.provider)
-      setApiKey(settings.apiKey)
+      const meta = await loadAiConfigMeta()
+      setApiProvider(meta.provider)
+      setHasStoredApiKey(meta.hasApiKey)
     } catch (error) {
-      console.error('[WebTalk] Failed to load API settings', error)
+      console.error('[WebTalk] Failed to load API settings metadata', error)
     }
   }
 
@@ -307,33 +184,15 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
 
   const persistHistoryEntry = async (entry: SummaryHistoryEntry) => {
     try {
-      const stored = await getPlatform().storage.get<SummaryHistoryEntry[]>('local', HISTORY_STORAGE_KEY)
-      const list: SummaryHistoryEntry[] = Array.isArray(stored) ? stored : []
-      const existIndex = list.findIndex((item) => item.id === entry.id)
-      let nextList: SummaryHistoryEntry[]
-      if (existIndex === -1) {
-        nextList = [entry, ...list]
-      } else {
-        nextList = list.slice()
-        nextList[existIndex] = entry
-      }
-      if (nextList.length > HISTORY_LIMIT) nextList = nextList.slice(0, HISTORY_LIMIT)
-      await getPlatform().storage.set('local', HISTORY_STORAGE_KEY, nextList)
+      await persistSummaryHistoryEntry(entry)
     } catch (error) {
       console.error('[WebTalk] Failed to save summary history', error)
     }
   }
 
   const removeHistoryEntry = async (entryId?: string) => {
-    if (!entryId) return
     try {
-      const stored = await getPlatform().storage.get<SummaryHistoryEntry[]>('local', HISTORY_STORAGE_KEY)
-      const list: SummaryHistoryEntry[] = Array.isArray(stored) ? stored : []
-      await getPlatform().storage.set(
-        'local',
-        HISTORY_STORAGE_KEY,
-        list.filter((item) => item.id !== entryId)
-      )
+      await removeSummaryHistoryEntry(entryId)
     } catch (error) {
       console.error('[WebTalk] Failed to delete summary history', error)
     }
@@ -355,10 +214,8 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
     let active = true
     const restoreCachedEntry = async () => {
       try {
-        const stored = await getPlatform().storage.get<SummaryHistoryEntry[]>('local', HISTORY_STORAGE_KEY)
-        if (!active || !Array.isArray(stored)) return
-        const match = stored.find((item) => item.url === pageMetaRef.current.url)
-        if (!match) return
+        const match = await findHistoryEntryByUrl(pageMetaRef.current.url)
+        if (!active || !match) return
         historyEntryRef.current = match
         if (match.summary) restoreSummary(match.summary)
         if (Array.isArray(match.chatMessages) && match.chatMessages.length) {
@@ -438,7 +295,7 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
   const onClickSummarize = async () => {
     if (!hasApiKey) {
       setSummaryError(text.needApiKey)
-      setShowApiSettings(true)
+      getPlatform().openSettings()
       return
     }
     const content = pageText.trim() || getPlatform().getPageContent().trim()
@@ -519,7 +376,7 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
     if ((!prompt && currentImages.length === 0) || chatLoading) return
     if (!hasApiKey) {
       setChatError({ message: text.needApiKey })
-      setShowApiSettings(true)
+      getPlatform().openSettings()
       return
     }
 
@@ -627,13 +484,11 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
           {!aiProxyEnabled && (
             <button
               type="button"
-              onClick={() => setShowApiSettings((prev) => !prev)}
+              onClick={() => getPlatform().openSettings()}
               title={text.settings}
               aria-label={text.settings}
-              aria-expanded={showApiSettings}
               className={cn(
                 'flex size-8 items-center justify-center rounded-full border border-border bg-popover text-foreground transition-colors hover:bg-saffron hover:text-ink dark:bg-card dark:hover:bg-saffron dark:hover:text-deep-blue-dark',
-                showApiSettings && 'bg-saffron text-ink dark:bg-saffron dark:text-deep-blue-dark',
                 focusRingClass
               )}
             >
@@ -657,19 +512,6 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
 
       {/* Body */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-3.5 py-3">
-        {showApiSettings && !aiProxyEnabled && (
-          <div className="max-h-[65%] shrink-0 overflow-y-auto pr-0.5">
-            <ApiSettingsForm
-              compact
-              onSaved={() => {
-                void reloadApiSettings()
-                setShowApiSettings(false)
-              }}
-              onCancel={() => setShowApiSettings(false)}
-            />
-          </div>
-        )}
-
         {summaryError && (
           <div
             role="alert"
@@ -680,7 +522,7 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
             <button
               type="button"
               onClick={() => setSummaryError(null)}
-              aria-label="關閉錯誤提示"
+              aria-label={text.dismissError}
               className={cn('shrink-0 rounded p-0.5 hover:bg-destructive/15', focusRingClass)}
             >
               <XIcon size={12} />

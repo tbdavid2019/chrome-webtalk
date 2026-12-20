@@ -1,6 +1,6 @@
 import type { AppLocalePreference } from './uiText'
 import { getUiText, resolveAppLocale } from './uiText'
-import { loadAiApiConfig, requestAiCompletion } from './aiClient'
+import { loadAiConfigMeta, requestAiCompletion } from './aiClient'
 import { escapePageContext, stripUrlQuery } from './url'
 
 export type PageSuggestionCategory = 'news' | 'learning' | 'general' | 'community' | 'shopping' | 'other'
@@ -95,8 +95,8 @@ export const requestPageSuggestions = async (
   const contextText = input.pageText?.trim() ? input.pageText.trim().slice(0, 8000) : ''
   let providerKey = 'default'
   try {
-    const config = await loadAiApiConfig()
-    providerKey = `${config.provider}:${config.model}:${config.apiKey ? 'byok' : 'starter'}`
+    const config = await loadAiConfigMeta()
+    providerKey = `${config.provider}:${config.model}:${config.hasApiKey ? 'byok' : 'starter'}`
   } catch {
     providerKey = 'default'
   }
