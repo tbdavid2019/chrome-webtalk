@@ -34,3 +34,25 @@ export const buildFullURL = (baseURL: string = '', pathURL: string = '', params:
   const url = cleanURL(isAbsoluteURL(pathURL) ? pathURL : `${baseURL}/${pathURL}`)
   return assembleURL(url, params)
 }
+
+export const isSafeHttpUrl = (rawUrl?: string): rawUrl is string => {
+  if (!rawUrl) return false
+  try {
+    const parsed = new URL(rawUrl)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+export const stripUrlQuery = (rawUrl: string): string => {
+  try {
+    const parsed = new URL(rawUrl)
+    return `${parsed.origin}${parsed.pathname}`
+  } catch {
+    return rawUrl.split(/[?#]/)[0]
+  }
+}
+
+export const escapePageContext = (content: string): string =>
+  content.replace(/<\/?page_context>/gi, (tag) => tag.replace('<', '&lt;').replace('>', '&gt;'))

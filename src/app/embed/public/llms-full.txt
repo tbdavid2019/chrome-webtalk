@@ -45,11 +45,15 @@ WebTalk Embed 提供兩種打包構建版本，站長可透過 `<script>` 標籤
 | 屬性名稱 | 預設值 | 可選值 | 說明 |
 |---|---|---|---|
 | `data-webtalk-scope` | `meta` | `origin`, `meta`, `path` | 房間劃分策略：全站共用 (`origin`)、頁面 Meta 隔離 (`meta`) 或完整路徑隔離 (`path`)。 |
+| `data-webtalk-site-id` | `''` | 字串 | 選填的站點識別前綴，用於隔離同網域或測試環境房間。 |
+| `data-webtalk-room-id` | `''` | 字串 | 直接指定完整房間 ID。 |
 | `data-webtalk-page-id` | `''` | 字串 | 當 `scope="meta"` 時的自訂頁面房間識別碼（若未指定則自動讀取 `meta[name="webtalk-page-id"]`）。 |
-| `data-webtalk-ai-endpoint` | `''` | URL | 指定 AI 通訊代理端點。 |
+| `data-webtalk-meta-name` | `webtalk-page-id` | 字串 | 自訂要讀取的 Meta 標籤名稱。 |
+| `data-webtalk-virtual-room` | `false` | `true`, `false` | 是否加入跨站虛擬在線房間。 |
+| `data-webtalk-ai-endpoint` | `/api/webtalk/ai` | URL | 指定 AI 通訊代理端點（支援同源相對路徑或完整 HTTPS 網址）。 |
+| `data-webtalk-placement` | `right` | `right`, `left` | 桌面懸浮按鈕預設停靠側邊。 |
 | `data-webtalk-mobile-placement` | `bottom` | `bottom`, `top` | 手機裝置下聊天室面板覆蓋位置。 |
 | `data-webtalk-auto-mount` | `true` | `true`, `false` | 是否在腳本載入後自動掛載組件。設為 `false` 可手動呼叫 `window.WebTalk.mount()`。 |
-| `data-webtalk-custom-style` | `''` | CSS URL | 注入客製化 Shadow DOM 樣式檔。 |
 
 ---
 
@@ -57,14 +61,14 @@ WebTalk Embed 提供兩種打包構建版本，站長可透過 `<script>` 標籤
 
 <a id="api-specifications"></a>
 
-WebTalk 部署於 Vercel 之 Serverless AI 代理端點。
+WebTalk 部署於 Cloudflare Worker（`https://webtalk.david888.com`）之 AI 代理端點。
 
 ### 3.1 AI Chat & Summary Endpoint (`POST /api/webtalk/ai`)
 
 - **URL**: `https://webtalk.david888.com/api/webtalk/ai`
 - **HTTP Method**: `POST`
 - **Content-Type**: `application/json`
-- **CORS 支持**: 支援跨網域請求 (`Access-Control-Allow-Origin: *` 或經環境變數設定之域名)。
+- **CORS 支持**: 預設僅允許同源、`https://webtalk.david888.com` 與瀏覽器擴充套件來源（`chrome-extension://`、`moz-extension://`），或依環境變數 `WEBTALK_ALLOWED_ORIGINS` 設定。
 
 #### Request Format:
 ```json
@@ -84,7 +88,10 @@ WebTalk 部署於 Vercel 之 Serverless AI 代理端點。
 ```
 
 #### Field Descriptions:
-- `messages` (Array<Message>, Required): 包含 `role` (`system` | `user` | `assistant`) 與 `content` 的對話陣列。長度上限為 24 則。
+- `messages` (Array<Message>, Required): 包含 `role` (`system` | `user` | `assistant` | `tool`) 與 `content` 的對話陣列。長度上限為 24 則。
+- `tools` (Array<ToolDefinition>, Optional): 最多 32 個 OpenAI 相容 function tool 定義。
+- `tool_choice` (String, Optional): 僅接受 `"none"` 或 `"auto"`（其他值自動收斂為 `"auto"`）。
+- `max_tokens` (Number, Optional): 單次輸出上限（伺服器端上限為 `4096`）。
 - `route` (String, Optional): 模型選擇路由。
   - `"text"` (預設): 走純文字/推理大語言模型 (`openai/gpt-oss-120b` 或配置模型)。
   - `"vision"`: 當內容含圖片時走視覺模型 (`meta-llama/llama-4-scout-17b-16e-instruct` 或配置模型)。
@@ -101,13 +108,15 @@ WebTalk 部署於 Vercel 之 Serverless AI 代理端點。
 
 #### Status & Error Codes:
 - `200 OK`: 成功回傳 OpenAI 相容之 `chat/completions` JSON 響應。
-- `400 Bad Request` (`INVALID_JSON`): Body 解析 JSON 失敗。
+- `400 Bad Request` (`INVALID_BODY` / `INVALID_JSON`): 無法讀取或解析 JSON Body。
 - `403 Forbidden` (`ORIGIN_NOT_ALLOWED`): 發送請求之 Origin 未在允許清單內。
 - `405 Method Not Allowed` (`METHOD_NOT_ALLOWED`): 非 POST 請求。
-- `413 Payload Too Large` (`PAYLOAD_TOO_LARGE`): 請求總字數超過上限 (500,000 bytes)。
-- `422 Unprocessable Entity` (`INVALID_MESSAGES`): `messages` 格式不正確或為空。
+- `413 Payload Too Large` (`PAYLOAD_TOO_LARGE`): 請求大小超過上限 (500,000 bytes，以 UTF-8 位元組計算)。
+- `422 Unprocessable Entity` (`INVALID_MESSAGES` / `INVALID_TOOLS`): `messages` 或 `tools` 格式不正確。
+- `429 Too Many Requests` (`RATE_LIMITED`): 超過單 IP 限流（每分鐘 30 次）。
 - `502 Bad Gateway` (`UPSTREAM_UNAVAILABLE`): 上游 LLM API (Groq/OpenAI) 連線失敗。
 - `503 Service Unavailable` (`AI_NOT_CONFIGURED`): 服務端未配置 LLM API Key。
+- `504 Gateway Timeout` (`UPSTREAM_TIMEOUT`): 上游 LLM API 回應逾時。
 
 ---
 

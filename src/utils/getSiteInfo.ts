@@ -37,7 +37,7 @@ const getSiteInfo = (): SiteInfo => {
       document.title,
     icon: getIcon(),
     description:
-      document.querySelector('meta[property="og:description i"]')?.getAttribute('content') ??
+      document.querySelector('meta[property="og:description" i]')?.getAttribute('content') ??
       document.querySelector('meta[name="description" i]')?.getAttribute('content') ??
       ''
   }

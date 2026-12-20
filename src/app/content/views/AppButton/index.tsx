@@ -168,6 +168,12 @@ const AppButton: FC<AppButtonProps> = ({
       }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setHovered(false)
+        }
+      }}
       className={cn(
         'fixed top-1/2 z-infinity flex flex-col items-center gap-y-2 select-none transform pointer-events-auto',
         isDragging ? '' : 'transition-all duration-300 ease-in-out',
@@ -175,10 +181,10 @@ const AppButton: FC<AppButtonProps> = ({
         isLeft
           ? 'border-l-0 rounded-r-2xl py-3 pr-2 pl-1.5'
           : 'border-r-0 rounded-l-2xl py-3 pl-2 pr-1.5',
-        'bg-background/40 backdrop-blur border border-border/40 shadow-lg cursor-grab active:cursor-grabbing',
+        'bg-background/60 backdrop-blur border border-border/50 shadow-lg cursor-grab active:cursor-grabbing',
         !hovered
-          ? 'opacity-50 shadow-none border-transparent'
-          : 'opacity-100 shadow-2xl bg-background/90 border-border',
+          ? 'opacity-75 shadow-sm border-border/40'
+          : 'opacity-100 shadow-2xl bg-background/95 border-border',
         className
       )}
       style={{
@@ -196,13 +202,13 @@ const AppButton: FC<AppButtonProps> = ({
             exit={{ opacity: 0, scale: 0.8 }}
             onClick={handleCloseDock}
             className={cn(
-              'absolute -top-2.5 z-30 flex size-5 cursor-pointer items-center justify-center rounded-full border border-border bg-background text-foreground shadow-md hover:bg-muted pointer-events-auto',
-              isLeft ? '-right-2.5' : '-left-2.5'
+              'absolute -top-3 z-30 flex size-6 cursor-pointer items-center justify-center rounded-full border border-border bg-background text-foreground shadow-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-events-auto',
+              isLeft ? '-right-3' : '-left-3'
             )}
             title="隱藏懸浮按鈕"
             aria-label="隱藏懸浮按鈕"
           >
-            <XIcon size={10} />
+            <XIcon size={12} />
           </motion.button>
         )}
       </AnimatePresence>

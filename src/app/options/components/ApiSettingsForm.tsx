@@ -169,7 +169,7 @@ const ApiSettingsForm: FC<ApiSettingsFormProps> = ({ compact = false, onSaved, o
       apiKey: apiKey.trim(),
       apiBaseURL: apiBaseURL.trim(),
       apiModelName: apiModelName.trim(),
-      apiVisionModelName: apiVisionModelName.trim() || apiModelName.trim()
+      apiVisionModelName: apiVisionModelName.trim() || (provider === 'groq' ? '' : apiModelName.trim())
     }
     try {
       await saveApiSettings(nextValues)

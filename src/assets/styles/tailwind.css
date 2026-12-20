@@ -181,3 +181,22 @@
       'Courier New', monospace;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ping,
+  .animate-pulse,
+  .animate-bounce {
+    animation: none !important;
+  }
+
+  .animate-spin {
+    animation-duration: 3s !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.05s !important;
+    scroll-behavior: auto !important;
+  }
+}

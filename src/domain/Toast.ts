@@ -42,7 +42,7 @@ const ToastDomain = Remesh.domain({
       name: 'Toast.OnSyncHistoryEffect',
       impl: ({ fromEvent }) => {
         const onSyncHistory$ = fromEvent(chatRoomDomain.event.OnMessageEvent).pipe(
-          filter((message) => message.type === SendType.SyncHistory),
+          filter((message) => message.type === SendType.SyncHistory || message.type === 'history-sync'),
           map(() => toastModule.command.SuccessCommand('Syncing history messages.'))
         )
 

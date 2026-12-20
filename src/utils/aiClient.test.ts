@@ -216,3 +216,56 @@ test('rejects insecure non-localhost HTTP base URLs to protect API keys', async 
     configurePlatform(originalPlatform)
   }
 })
+
+test('allows same-origin relative proxy endpoints in proxy mode', async () => {
+  const originalPlatform = getPlatform()
+  const originalFetch = globalThis.fetch
+  let requestUrl = ''
+  configurePlatform({
+    ...makePlatform(),
+    ai: {
+      mode: 'proxy',
+      endpoint: '/api/webtalk/ai',
+      model: 'default',
+      visionModel: 'default'
+    }
+  })
+  globalThis.fetch = async (input) => {
+    requestUrl = String(input)
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    })
+  }
+
+  try {
+    const result = await requestAiCompletion({
+      messages: [{ role: 'user', content: 'Hello' }]
+    })
+    assert.equal(result.content, 'OK')
+    assert.match(requestUrl, /\/api\/webtalk\/ai$/)
+  } finally {
+    globalThis.fetch = originalFetch
+    configurePlatform(originalPlatform)
+  }
+})
+
+test('falls back blank vision model to text model for non-Groq providers', async () => {
+  const originalPlatform = getPlatform()
+  configurePlatform(
+    makePlatform({
+      provider: 'gemini',
+      apiKey: 'gem-key',
+      apiBaseURL: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      apiModelName: 'gemini-2.5-flash',
+      apiVisionModelName: ''
+    })
+  )
+
+  try {
+    const config = await loadAiApiConfig()
+    assert.equal(config.visionModel, 'gemini-2.5-flash')
+  } finally {
+    configurePlatform(originalPlatform)
+  }
+})

@@ -38,6 +38,12 @@ WebTalk Embed 有純聊天 `webtalk-chat.js` 與含 AI 摘要／對話的 `webta
 
 ## 🆕 近期更新
 
+- 🛠️ **Impeccable & EGM 審查修復、統一 Worker Proxy 與無障礙強化 (v2.10.0)**：
+  - 移除未同步加固的舊版 Vercel AI Proxy `api/webtalk/ai.ts`，全面統一由 Cloudflare Worker（`https://webtalk.david888.com`）提供 `/api/webtalk/ai`（補齊 UTF-8 位元組上限檢查）。
+  - 修復 Embed 預設相對路徑 `/api/webtalk/ai` 在 `aiClient.ts` 必失敗的阻斷性問題、AI Workspace 重複送出兩次 `user` 訊息、遠端 P2P `pageContext.url` 未驗證即 `window.open()`、`AppStatus` 跨分頁 storage 寫入迴圈與 upstream `'text'`/`'history-sync'` 遺漏、`DanmakuImpl` `createRoot()` 洩漏、`App.tsx` 離開房間 stale closure，以及 Safari `scheduleIdle` 漏改兩處。
+  - 無障礙與體驗強化：新增 `<MotionConfig reducedMotion="user">` 與 `@media (prefers-reduced-motion: reduce)`；同步 Shadow DOM `#root` Portal 深色模式與字型；修復 Extension 內 `Escape` 關閉面板與 `@` 選單攔截；放大隱藏懸浮鈕與附圖刪除鈕至 `24×24px`；修正 `DanmakuMessage` 高對比配色、`History` 主題同步、`Options` 水平溢出與 `en.html` / `index.html` 手機版橫向溢出。
+  - 清理確認死碼元件與殘留依賴（`html2canvas`、`Meteors.tsx`、`PulsatingButton.tsx`、`AppSummaryButton.tsx`、`DirectChatView.tsx`），同步更新 `llms-full.txt`、`site.webmanifest` 與 `verify-embed-output.test.mjs`；未新增 Chrome 權限。
+
 - 🛡️ **全面安全加固、架構瘦身與品牌視覺統一 (v2.9.0)**：
   - 統一以 `https://webtalk.david888.com`（Cloudflare Worker）作為主站，停用 `workers.dev` 次要入口，並加固 `/api/webtalk/ai`（Origin 白名單、訊息/工具與 500 KB 驗證、模型鎖定、限流與上游 timeout）；GitHub Actions 部署前強制執行 `pnpm check` 與 `pnpm test`。
   - 修復免費模式 `Save and test` 路由錯誤與非 Groq 空金鑰外洩問題；強化 WebMCP 只自動執行 `readOnlyHint === true` 工具，並將不可信任網頁內容移出 `system` prompt；修復 `Markdown.tsx` / `Link.tsx` 安全與排版瑕疵。
@@ -197,18 +203,18 @@ pnpm build
 
 ## ⚙️ 即時通訊架構速記
 
-- **Website Embed 公開訊息**：使用 Artico signaling `https://0.artico.dev:443` 交換 SDP 與 ICE candidate；聊天訊息建立連線後直接走瀏覽器之間的 WebRTC DataChannel，不需要 Vercel WebSocket relay 或 Redis。
+- **Website Embed 公開訊息**：使用 Artico signaling `https://0.artico.dev:443` 交換 SDP 與 ICE candidate；聊天訊息建立連線後直接走瀏覽器之間的 WebRTC DataChannel，不需要 WebSocket relay 或 Redis。
 - **Extension／指定 peer 通訊**：`Peer` 使用 `@rtco/client` 的 Artico signaling 交換 SDP 與 ICE candidate；私聊、使用者同步與 P2P 歷史同步也使用 DataChannel。
 - **STUN / TURN**：`@rtco/client` 內建的 `RTCConfiguration` 只列出 Google 的公開 STUN（`stun:stun.l.google.com:19302`、`stun:stun1.l.google.com:19302`），僅協助取得公網位址並不會中繼資料；目前未設定 TURN，所以遇到嚴格 NAT 可能需要自備 coturn。
 - **RTCConfiguration**：所有 `RTCPeerConnection` 都沿用 `Artico` 的預設 `rtcConfig`；若要指定自家 STUN/TURN 或自架 signaling，可在 `Peer.createInstance` 之外新增參數並傳給 `Artico`。
-- **Vercel 部署**：Vercel 只提供 Embed 静態 bundle 與 AI proxy；聊天訊息完全走 WebRTC P2P，不需要 Redis 或 WebSocket relay。
+- **Cloudflare Worker 部署**：`https://webtalk.david888.com` 統一提供 Embed 靜態 bundle 與 `/api/webtalk/ai` 代理（已移除舊版 Vercel `api/webtalk/ai.ts`）；聊天訊息完全走 WebRTC P2P，不需要 Redis 或 WebSocket relay。
 
 ---
 
 ## 🧱 聊天運作流程
 
 - **房間如何形成**：內容腳本會把 `location.host` 轉十六進位作為房號（`src/domain/impls/ChatRoom.ts`），同一個網域的使用者都連到同一房間。
-- **即時傳輸**：Website 與 Extension 的公開訊息都走 WebRTC DataChannel；不再使用 Vercel WebSocket relay。
+- **即時傳輸**：Website 與 Extension 的公開訊息都走 WebRTC DataChannel；不再使用 WebSocket relay。
 - **歷史同步**：每個節點本地保留完整訊息；新 peer 加入時，舊 peer 依最後訊息時間批次推送近 `SYNC_HISTORY_MAX_DAYS`（預設 3 天）的紀錄，避免漏掉談話（`src/domain/ChatRoom.ts`）。
 - **本地儲存**：訊息歷史使用 IndexedDB；一般使用者設定使用 `chrome.storage.sync` 同步，頭像、不同網站頭像及 BYOK API 設定使用 `chrome.storage.local` 保存。API 金鑰只留在目前裝置，不會透過 Chrome Sync 複製到其他裝置。
 

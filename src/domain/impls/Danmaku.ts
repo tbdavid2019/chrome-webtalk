@@ -3,7 +3,7 @@ import { DanmakuExtern } from '@/domain/externs/Danmaku'
 import { TextMessage } from '@/domain/ChatRoom'
 import { createElement } from 'react'
 import DanmakuMessage from '@/app/content/components/DanmakuMessage'
-import { createRoot } from 'react-dom/client'
+import { createRoot, type Root } from 'react-dom/client'
 import { create, Manager } from 'danmu'
 import { LocalStorageImpl } from './Storage'
 import { AppStatus } from '../AppStatus'
@@ -13,13 +13,35 @@ import { EVENT } from '@/constants/event'
 export class Danmaku {
   private container?: Element
   private manager?: Manager<TextMessage>
+  private roots = new Map<HTMLElement, Root>()
+
+  private unmountNode(node: HTMLElement | null) {
+    if (!node) return
+    const root = this.roots.get(node)
+    if (root) {
+      this.roots.delete(node)
+      root.unmount()
+    }
+  }
+
+  private unmountAll() {
+    for (const root of this.roots.values()) {
+      root.unmount()
+    }
+    this.roots.clear()
+  }
+
   constructor() {
     this.manager = create<TextMessage>({
       durationRange: [7000, 10000],
       plugin: {
-        $createNode(manager) {
+        $createNode: (manager) => {
           if (!manager.node) return
-          createRoot(manager.node).render(
+          const node = manager.node
+          this.unmountNode(node)
+          const root = createRoot(node)
+          this.roots.set(node, root)
+          root.render(
             createElement(DanmakuMessage, {
               data: manager.data,
               onClick: async () => {
@@ -31,6 +53,9 @@ export class Danmaku {
               onMouseLeave: () => manager.resume()
             })
           )
+        },
+        $destroyed: (danmaku) => {
+          this.unmountNode(danmaku.node)
         }
       }
     })
@@ -46,6 +71,7 @@ export class Danmaku {
     if (!this.container) {
       throw new Error('Danmaku not mounted')
     }
+    this.unmountAll()
     this.manager!.unmount()
   }
 
@@ -67,6 +93,7 @@ export class Danmaku {
     if (!this.container) {
       throw new Error('Danmaku not mounted')
     }
+    this.unmountAll()
     this.manager!.clear()
   }
 

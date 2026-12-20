@@ -9,7 +9,7 @@ import ChatRoomDomain, { MessageType } from '@/domain/ChatRoom'
 import MessageListDomain, { NormalMessage } from '@/domain/MessageList'
 import { compareMessageHLC } from '@/protocol'
 import ToastDomain from '@/domain/Toast'
-import { getUiText } from '@/utils'
+import { getUiText, isSafeHttpUrl } from '@/utils'
 import { canRecallMessage } from '@/utils/messageRecall'
 
 const Main: FC<{ enableAi?: boolean }> = ({ enableAi = true }) => {
@@ -143,7 +143,7 @@ const Main: FC<{ enableAi?: boolean }> = ({ enableAi = true }) => {
 
   const handleOpenMessagePage = (message: NormalMessage) => {
     const url = message.pageContext?.url
-    if (!url) return
+    if (!isSafeHttpUrl(url)) return
     window.open(url, '_blank', 'noopener,noreferrer')
   }
 

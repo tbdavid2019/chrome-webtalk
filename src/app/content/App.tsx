@@ -10,13 +10,13 @@ import UserInfoDomain from '@/domain/UserInfo'
 import Setup from '@/app/content/views/Setup'
 import MessageListDomain from '@/domain/MessageList'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { AnimatePresence } from 'framer-motion'
+import { AnimatePresence, MotionConfig } from 'framer-motion'
 import { SummaryPanel } from '@/components/SummaryPanel'
 import { Toaster } from 'sonner'
 import DanmakuContainer from './components/DanmakuContainer'
 import DanmakuDomain from '@/domain/Danmaku'
 import AppStatusDomain from '@/domain/AppStatus'
-import { checkDarkMode, cn, generateRandomAvatar, getSiteInfo, subscribeDarkModeChange } from '@/utils'
+import { checkDarkMode, cn, generateRandomAvatar, getRootNode, getSiteInfo, subscribeDarkModeChange } from '@/utils'
 import VirtualRoomDomain from '@/domain/VirtualRoom'
 import { MAX_AVATAR_SIZE } from '@/constants/config'
 import type { MobilePlacement } from '@/app/embed/options'
@@ -244,7 +244,7 @@ export default function App({
         send(messageListDomain.command.ClearListCommand())
       }
     }
-    return () => leaveRoom()
+    return () => leaveRoomRef.current()
   }, [userInfoSetFinished, messageListLoadFinished])
 
   const danmakuContainerRef = useRef<HTMLDivElement>(null)
@@ -303,18 +303,40 @@ export default function App({
   const displayFontFamily = userInfo?.displayFontFamily ?? DEFAULT_DISPLAY_FONT_FAMILY
   const displayFontSize = userInfo?.displayFontSize ?? DEFAULT_DISPLAY_FONT_SIZE
 
+  // Keep Portal mount root (#root) synced with theme and font tokens for dark-mode Popovers/Autocomplete.
+  useEffect(() => {
+    const rootNode = getRootNode()
+    if (rootNode instanceof HTMLElement) {
+      rootNode.classList.toggle('dark', themeMode === 'dark')
+      rootNode.classList.toggle('light', themeMode === 'light')
+      rootNode.style.setProperty('--font-ui', DISPLAY_FONT_FAMILY_VALUES[displayFontFamily])
+      rootNode.style.fontFamily = 'var(--font-ui)'
+    }
+  }, [themeMode, displayFontFamily])
+
+  const handleContainerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return
+    if (showSummary) {
+      setShowSummary(false)
+    } else if (appOpenStatus) {
+      send(appStatusDomain.command.UpdateOpenCommand(false))
+    }
+  }
+
   return (
-    <div
-      id="app"
-      className={cn('contents', themeMode)}
-      style={
-        {
-          '--font-ui': DISPLAY_FONT_FAMILY_VALUES[displayFontFamily],
-          fontFamily: 'var(--font-ui)',
-          zoom: DISPLAY_FONT_SCALE_VALUES[displayFontSize]
-        } as CSSProperties
-      }
-    >
+    <MotionConfig reducedMotion="user">
+      <div
+        id="app"
+        className={cn('contents', themeMode)}
+        onKeyDown={handleContainerKeyDown}
+        style={
+          {
+            '--font-ui': DISPLAY_FONT_FAMILY_VALUES[displayFontFamily],
+            fontFamily: 'var(--font-ui)',
+            zoom: DISPLAY_FONT_SCALE_VALUES[displayFontSize]
+          } as CSSProperties
+        }
+      >
       {appStatusLoadIsFinished && (
         <>
           <AppMain
@@ -355,6 +377,7 @@ export default function App({
         <AppButton enableAi={enableAi} isEmbed={isEmbed} defaultPlacement={defaultPlacement} />
       )}
       <DanmakuContainer ref={danmakuContainerRef} style={{ opacity: userInfo?.danmakuOpacity ?? 0.8 }} />
-    </div>
+      </div>
+    </MotionConfig>
   )
 }

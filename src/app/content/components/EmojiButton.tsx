@@ -22,11 +22,6 @@ const EmojiButton: FC<EmojiButtonProps> = ({ onSelect }) => {
     onSelect?.(value)
   }
 
-  const handleCloseAutoFocus = (event: Event) => {
-    // Close does not trigger focus
-    event.preventDefault()
-  }
-
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -54,6 +49,7 @@ const EmojiButton: FC<EmojiButtonProps> = ({ onSelect }) => {
                     size="icon"
                     className="text-xl"
                     variant="ghost"
+                    aria-label={`表情符號 ${emoji}`}
                     onClick={() => handleSelect(emoji)}
                   >
                     {emoji}

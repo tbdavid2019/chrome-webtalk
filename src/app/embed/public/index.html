@@ -88,32 +88,49 @@
         letter-spacing: -0.05em;
         margin-bottom: 12px;
         color: var(--ink);
+        text-wrap: balance;
       }
       h2 {
         margin-top: 52px;
         font-size: 1.5rem;
         color: var(--ink);
+        text-wrap: balance;
       }
       h3 {
         margin-top: 28px;
         color: var(--ink);
+        text-wrap: balance;
       }
       .lead {
         font-size: 1.15rem;
         color: var(--text-muted);
-        max-width: 720px;
+        max-width: 68ch;
+        text-wrap: pretty;
       }
       .card {
+        min-width: 0;
         border: 1px solid var(--border-color);
         background: var(--warm-cream);
         border-radius: 14px;
         padding: 22px;
         margin: 16px 0;
+        overflow-x: auto;
+      }
+      body > p,
+      .card > p,
+      .notice {
+        max-width: 68ch;
+        text-wrap: pretty;
       }
       .integration-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 16px;
+      }
+      @media (max-width: 720px) {
+        .integration-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
       }
       .integration-grid .card {
         margin: 0;
@@ -123,9 +140,10 @@
       }
       pre {
         position: relative;
+        max-width: 100%;
         padding: 18px;
         padding-top: 48px;
-        overflow: auto;
+        overflow-x: auto;
         line-height: 1.5;
         background: #0c1927;
         border: 1px solid #2b4a6b;
@@ -191,14 +209,19 @@
         border: 1px solid rgba(43, 37, 26, 0.15);
       }
       .notice {
-        border: 1.5px solid var(--border, #d6bc7c);
+        border: 1.5px solid var(--border-color);
         padding: 14px 18px;
         background: rgba(23, 50, 77, 0.06);
-        border-radius: 0 10px 10px 0;
+        border-radius: 10px;
         color: var(--ink);
       }
+      .card > .notice {
+        border: none;
+        border-radius: 8px;
+        padding: 10px 14px;
+      }
       .warning {
-        border-left-color: var(--clay);
+        border-color: var(--clay);
         background: rgba(169, 71, 29, 0.08);
       }
       .language-switch {

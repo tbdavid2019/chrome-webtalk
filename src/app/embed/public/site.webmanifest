@@ -4,8 +4,8 @@
   "description": "Real-time group chat and AI conversation for any website.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#111827",
-  "theme_color": "#111827",
+  "background_color": "#fff0cc",
+  "theme_color": "#FFB010",
   "icons": [
     {
       "src": "/icon-192.png",

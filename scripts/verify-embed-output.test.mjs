@@ -51,7 +51,7 @@ test('embed guide is written for site owners installing WebTalk 333', () => {
 
 test('embed guide uses the default deployed domain when WEBTALK_DOMAIN is unset', () => {
   const guide = readFileSync('output/webtalk/index.html', 'utf8')
-  assert.match(guide, /https:\/\/webtalk-nine\.vercel\.app\/webtalk-chat\.js/)
+  assert.match(guide, /https:\/\/webtalk\.david888\.com\/webtalk-chat\.js/)
   assert.doesNotMatch(guide, /__WEBTALK_DOMAIN__/)
 })
 
@@ -61,15 +61,15 @@ test('embed guide publishes complete social and install metadata', () => {
 
   assert.match(guide, /name="description"/)
   assert.match(guide, /property="og:description"/)
-  assert.match(guide, /property="og:image" content="https:\/\/webtalk-nine\.vercel\.app\/og-image\.png"/)
-  assert.match(guide, /property="og:url" content="https:\/\/webtalk-nine\.vercel\.app\/"/)
+  assert.match(guide, /property="og:image" content="https:\/\/webtalk\.david888\.com\/og-image\.png"/)
+  assert.match(guide, /property="og:url" content="https:\/\/webtalk\.david888\.com\/"/)
   assert.match(guide, /name="twitter:card" content="summary_large_image"/)
   assert.match(guide, /name="twitter:site" content="@David888111888"/)
-  assert.match(guide, /rel="canonical" href="https:\/\/webtalk-nine\.vercel\.app\/"/)
+  assert.match(guide, /rel="canonical" href="https:\/\/webtalk\.david888\.com\/"/)
   assert.match(guide, /rel="apple-touch-icon"/)
   assert.match(guide, /rel="manifest" href="\/site\.webmanifest"/)
   assert.match(guide, /application\/ld\+json/)
-  assert.match(favicon, /💬/)
+  assert.match(favicon, /<svg/)
   assert.equal(existsSync('output/webtalk/og-image.png'), true)
   assert.equal(existsSync('output/webtalk/favicon-32x32.png'), true)
   assert.equal(existsSync('output/webtalk/site.webmanifest'), true)

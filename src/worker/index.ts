@@ -146,7 +146,7 @@ const handleAiRequest = async (request: Request, env: Env): Promise<Response> =>
     return jsonError(400, 'INVALID_BODY', 'Failed to read request body.', corsHeaders)
   }
 
-  if (rawBody.length > MAX_BODY_BYTES) {
+  if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
     return jsonError(413, 'PAYLOAD_TOO_LARGE', 'The AI request is too large.', corsHeaders)
   }
 

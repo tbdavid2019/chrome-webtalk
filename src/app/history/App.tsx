@@ -4,8 +4,9 @@ import { browser, type Browser } from 'wxt/browser'
 import { Markdown } from '@/components/Markdown'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
+import { USER_INFO_STORAGE_KEY } from '@/constants/config'
 import { ChatMessage, SummaryHistoryEntry, HISTORY_STORAGE_KEY } from '@/types/summaryHistory'
-import { checkDarkMode, cn, subscribeDarkModeChange } from '@/utils'
+import { checkDarkMode, cn, isSafeHttpUrl, subscribeDarkModeChange } from '@/utils'
 
 if (typeof browser === 'undefined' || !browser.storage) {
   console.error('此頁面只能在 Chrome 擴充套件環境中運行')
@@ -14,25 +15,50 @@ if (typeof browser === 'undefined' || !browser.storage) {
 const sortEntries = (entries: SummaryHistoryEntry[]) =>
   [...entries].sort((a, b) => b.createdAt - a.createdAt)
 
-const isSafeHttpUrl = (rawUrl?: string): rawUrl is string => {
-  if (!rawUrl) return false
-  try {
-    const parsed = new URL(rawUrl)
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
-  } catch {
-    return false
-  }
-}
-
 const HistoryApp = () => {
   const [entries, setEntries] = useState<SummaryHistoryEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
-  const [isDark, setIsDark] = useState(() => checkDarkMode())
+  const [systemIsDark, setSystemIsDark] = useState(() => checkDarkMode())
+  const [themePreference, setThemePreference] = useState<'light' | 'dark' | 'system'>('system')
 
   useEffect(() => {
-    return subscribeDarkModeChange(setIsDark)
+    return subscribeDarkModeChange(setSystemIsDark)
   }, [])
+
+  useEffect(() => {
+    const syncTheme = async () => {
+      try {
+        const localData = await browser.storage.local.get(USER_INFO_STORAGE_KEY)
+        const syncData = await browser.storage.sync
+          .get(USER_INFO_STORAGE_KEY)
+          .catch(() => ({}) as Record<string, unknown>)
+        const info = (localData[USER_INFO_STORAGE_KEY] ?? syncData[USER_INFO_STORAGE_KEY]) as
+          | { themeMode?: 'light' | 'dark' | 'system' }
+          | undefined
+        if (info?.themeMode === 'light' || info?.themeMode === 'dark' || info?.themeMode === 'system') {
+          setThemePreference(info.themeMode)
+        }
+      } catch {
+        // Keep system preference when storage read fails.
+      }
+    }
+    void syncTheme()
+    const listener = (changes: Record<string, Browser.storage.StorageChange>) => {
+      if (USER_INFO_STORAGE_KEY in changes) {
+        void syncTheme()
+      }
+    }
+    browser.storage.onChanged.addListener(listener)
+    return () => browser.storage.onChanged.removeListener(listener)
+  }, [])
+
+  const isDark = themePreference === 'system' ? systemIsDark : themePreference === 'dark'
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', isDark)
+    document.documentElement.classList.toggle('light', !isDark)
+  }, [isDark])
 
   const loadHistory = useCallback(async () => {
     const stored = await browser.storage.local.get(HISTORY_STORAGE_KEY)

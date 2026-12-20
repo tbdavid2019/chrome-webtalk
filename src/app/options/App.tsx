@@ -26,6 +26,11 @@ function App() {
         : 'light'
       : (userInfo?.themeMode ?? (systemIsDark ? 'dark' : 'light'))
 
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', resolvedTheme === 'dark')
+    document.documentElement.classList.toggle('light', resolvedTheme === 'light')
+  }, [resolvedTheme])
+
   return (
     <div className={resolvedTheme}>
       <Layout>

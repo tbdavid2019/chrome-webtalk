@@ -113,8 +113,15 @@ const AppStatusDomain = Remesh.domain({
       }
     })
 
+    const SyncToStateCommand = domain.command({
+      name: 'AppStatus.SyncToStateCommand',
+      impl: (_, value: AppStatus) => {
+        return [StatusState().new(value)]
+      }
+    })
+
     const SyncToStorageEvent = domain.event({
-      name: 'UserInfo.SyncToStorageEvent',
+      name: 'AppStatus.SyncToStorageEvent',
       impl: ({ get }) => {
         return get(StatusState())
       }
@@ -123,10 +130,10 @@ const AppStatusDomain = Remesh.domain({
     storageEffect
       .set(SyncToStorageEvent)
       .get<AppStatus>((value) => [
-        UpdateStatusCommand(value ?? defaultStatusState),
+        SyncToStateCommand(value ?? defaultStatusState),
         StatusLoadModule.command.SetFinishedCommand()
       ])
-      .watch<AppStatus>((value) => [UpdateStatusCommand(value ?? defaultStatusState)])
+      .watch<AppStatus>((value) => [SyncToStateCommand(value ?? defaultStatusState)])
 
     domain.effect({
       name: 'OnMessageEffect',
@@ -134,7 +141,7 @@ const AppStatusDomain = Remesh.domain({
         const onMessage$ = fromEvent(chatRoomDomain.event.OnMessageEvent).pipe(
           map((message) => {
             const status = get(StatusState())
-            if (!status.open && message.type === SendType.Text) {
+            if (!status.open && (message.type === SendType.Text || message.type === 'text')) {
               return UpdateUnreadCommand(status.unread + 1)
             }
             return null

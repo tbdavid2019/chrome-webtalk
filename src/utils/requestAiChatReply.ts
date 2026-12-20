@@ -1,5 +1,6 @@
 import type { AppLocalePreference } from './uiText'
 import { getUiText, resolveAppLocale } from './uiText'
+import { escapePageContext, stripUrlQuery } from './url'
 import { requestAiCompletion } from './aiClient'
 import type { AiChatMessage, AiToolCall } from './aiClient'
 import { executeWebMcpTool, getWebMcpTools, serializeWebMcpResult } from './webmcp'
@@ -24,15 +25,6 @@ export interface RequestAiChatReplyResult {
 }
 
 const MAX_HISTORY_MESSAGES = 12
-
-const stripUrlQuery = (rawUrl: string): string => {
-  try {
-    const parsed = new URL(rawUrl)
-    return `${parsed.origin}${parsed.pathname}`
-  } catch {
-    return rawUrl.split(/[?#]/)[0]
-  }
-}
 
 export const requestAiChatReply = async (input: RequestAiChatReplyInput): Promise<RequestAiChatReplyResult> => {
   const mode = input.mode ?? 'room'
@@ -75,10 +67,10 @@ export const requestAiChatReply = async (input: RequestAiChatReplyInput): Promis
     .join('\n\n')
 
   const pageContextBlock = [
-    input.pageTitle ? `Title: ${input.pageTitle}` : '',
-    input.pageUrl ? `URL: ${stripUrlQuery(input.pageUrl)}` : '',
-    input.pageSummary?.trim() ? `Summary:\n${input.pageSummary.trim().slice(0, 4000)}` : '',
-    contextText ? `Excerpt:\n${contextText}` : ''
+    input.pageTitle ? `Title: ${escapePageContext(input.pageTitle)}` : '',
+    input.pageUrl ? `URL: ${escapePageContext(stripUrlQuery(input.pageUrl))}` : '',
+    input.pageSummary?.trim() ? `Summary:\n${escapePageContext(input.pageSummary.trim().slice(0, 4000))}` : '',
+    contextText ? `Excerpt:\n${escapePageContext(contextText)}` : ''
   ]
     .filter(Boolean)
     .join('\n\n')

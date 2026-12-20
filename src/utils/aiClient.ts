@@ -50,13 +50,27 @@ export interface AiCompletionResult {
 
 const DEFAULT_TIMEOUT_MS = 45_000
 
-export const assertSafeApiBaseUrl = (rawUrl: string): string => {
+export const assertSafeApiBaseUrl = (rawUrl: string, options: { allowRelative?: boolean } = {}): string => {
   const normalized = rawUrl
     .trim()
     .replace(/\/+$/, '')
     .replace(/\/chat\/completions$/i, '')
     .replace(/\/models$/i, '')
     .replace(/\/+$/, '')
+
+  if (options.allowRelative && normalized.startsWith('/') && !normalized.startsWith('//')) {
+    const origin = globalThis.location?.origin
+    if (origin && origin !== 'null') {
+      const resolved = new URL(normalized, origin)
+      const isLocalhost =
+        resolved.hostname === 'localhost' || resolved.hostname === '127.0.0.1' || resolved.hostname === '[::1]'
+      if (resolved.protocol !== 'https:' && !(resolved.protocol === 'http:' && isLocalhost)) {
+        throw new Error('為了保護連線安全，AI 代理端點必須使用 HTTPS（或本機 localhost / 127.0.0.1）。')
+      }
+      return `${resolved.origin}${resolved.pathname}${resolved.search}`.replace(/\/+$/, '')
+    }
+    return normalized
+  }
 
   let parsed: URL
   try {
@@ -87,13 +101,15 @@ export const loadAiApiConfig = async (): Promise<AiApiConfig> => {
   }
 
   const settings = await loadApiSettings()
+  const model = String(settings.apiModelName || platformAi.model).trim()
+  const fallbackVision = settings.provider === 'groq' ? platformAi.visionModel : model
 
   return {
     provider: settings.provider,
     apiKey: String(settings.apiKey || '').trim(),
     baseURL: String(settings.apiBaseURL || platformAi.endpoint).trim(),
-    model: String(settings.apiModelName || platformAi.model).trim(),
-    visionModel: String(settings.apiVisionModelName || platformAi.visionModel).trim()
+    model,
+    visionModel: String(settings.apiVisionModelName || fallbackVision).trim()
   }
 }
 
@@ -125,7 +141,7 @@ export const requestAiCompletion = async (input: {
   const endpoint = isStarterProxy
     ? DEFAULT_AI_PROXY_ENDPOINT
     : isPlatformProxy
-      ? assertSafeApiBaseUrl(input.baseURL || stored.baseURL)
+      ? assertSafeApiBaseUrl(input.baseURL || stored.baseURL, { allowRelative: true })
       : `${assertSafeApiBaseUrl(input.baseURL || stored.baseURL)}/chat/completions`
 
   const preferredTextModel = (input.model || stored.model).trim()
@@ -198,22 +214,15 @@ export const requestAiCompletion = async (input: {
 }
 
 export const testAiConnection = async (settings: ApiSettings): Promise<void> => {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 15_000)
-  try {
-    const result = await requestAiCompletion({
-      provider: settings.provider,
-      apiKey: settings.apiKey,
-      baseURL: settings.apiBaseURL,
-      model: settings.apiModelName,
-      visionModel: settings.apiVisionModelName,
-      messages: [{ role: 'user', content: 'Reply with OK only.' }],
-      maxTokens: 8,
-      signal: controller.signal,
-      timeoutMs: 15_000
-    })
-    if (!result.content) throw new Error('API 回應沒有文字內容')
-  } finally {
-    clearTimeout(timeout)
-  }
+  const result = await requestAiCompletion({
+    provider: settings.provider,
+    apiKey: settings.apiKey,
+    baseURL: settings.apiBaseURL,
+    model: settings.apiModelName,
+    visionModel: settings.apiVisionModelName,
+    messages: [{ role: 'user', content: 'Reply with OK only.' }],
+    maxTokens: 8,
+    timeoutMs: 15_000
+  })
+  if (!result.content) throw new Error('API 回應沒有文字內容')
 }

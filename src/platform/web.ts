@@ -6,10 +6,9 @@ const STORAGE_PREFIX = 'WEB_TALK_WEB:'
 const storageKey = (area: PlatformStorageArea, key: string): string => `${STORAGE_PREFIX}${area}:${key}`
 
 const read = (area: PlatformStorageArea, key: string): unknown | null => {
-  const value = window.localStorage.getItem(storageKey(area, key))
-  if (value == null) return null
-
   try {
+    const value = window.localStorage.getItem(storageKey(area, key))
+    if (value == null) return null
     return JSON.parse(value)
   } catch {
     return null
@@ -28,32 +27,47 @@ const storage: PlatformStorage = {
     const prefix = `${STORAGE_PREFIX}${area}:`
     const result: Record<string, unknown> = {}
 
-    for (let index = 0; index < window.localStorage.length; index += 1) {
-      const key = window.localStorage.key(index)
-      if (!key?.startsWith(prefix)) continue
-      result[key.slice(prefix.length)] = read(area, key.slice(prefix.length))
+    try {
+      for (let index = 0; index < window.localStorage.length; index += 1) {
+        const key = window.localStorage.key(index)
+        if (!key?.startsWith(prefix)) continue
+        result[key.slice(prefix.length)] = read(area, key.slice(prefix.length))
+      }
+    } catch {
+      return result
     }
 
     return result
   },
   async set(area, key, value) {
-    window.localStorage.setItem(storageKey(area, key), JSON.stringify(value))
+    try {
+      window.localStorage.setItem(storageKey(area, key), JSON.stringify(value))
+    } catch {
+      // Ignore storage quota or sandboxed iframe restrictions.
+    }
     notifyStorageChange(area, key)
   },
   async remove(area, key) {
-    window.localStorage.removeItem(storageKey(area, key))
+    try {
+      window.localStorage.removeItem(storageKey(area, key))
+    } catch {
+      // Ignore sandboxed iframe restrictions.
+    }
     notifyStorageChange(area, key)
   },
   async clear(area) {
     const prefix = `${STORAGE_PREFIX}${area}:`
     const keys: string[] = []
 
-    for (let index = 0; index < window.localStorage.length; index += 1) {
-      const key = window.localStorage.key(index)
-      if (key?.startsWith(prefix)) keys.push(key)
+    try {
+      for (let index = 0; index < window.localStorage.length; index += 1) {
+        const key = window.localStorage.key(index)
+        if (key?.startsWith(prefix)) keys.push(key)
+      }
+      keys.forEach((key) => window.localStorage.removeItem(key))
+    } catch {
+      // Ignore sandboxed iframe restrictions.
     }
-
-    keys.forEach((key) => window.localStorage.removeItem(key))
     notifyStorageChange(area, '')
   },
   watch(area, callback) {

@@ -377,6 +377,10 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
       }
 
       if (['Escape', 'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+        }
         if (e.key === 'Delete' || e.key === 'Backspace') {
           const isDeleteAt = message.at(selectionStart - 1) === '@'
           setAutoCompleteListShow(!isDeleteAt)
@@ -471,19 +475,19 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
 
     send(messageInputDomain.command.InputCommand(newMessage))
 
-    requestIdleCallback(() => {
+    scheduleIdle(() => {
       inputRef.current?.setSelectionRange(end, end)
       inputRef.current?.focus()
     })
   }
 
-const scheduleIdle = (callback: () => void) => {
-  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(callback)
-  } else {
-    window.setTimeout(callback, 0)
+  const scheduleIdle = (callback: () => void) => {
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(callback)
+    } else {
+      window.setTimeout(callback, 0)
+    }
   }
-}
 
   const handleInsertPageUrl = () => {
     const url = window.location.href
@@ -608,9 +612,9 @@ const scheduleIdle = (callback: () => void) => {
     }
 
     send(messageInputDomain.command.InputCommand(newMessage))
-    requestIdleCallback(() => {
-      inputRef.current!.setSelectionRange(end, end)
-      inputRef.current!.focus()
+    scheduleIdle(() => {
+      inputRef.current?.setSelectionRange(end, end)
+      inputRef.current?.focus()
     })
   }
 
@@ -625,7 +629,12 @@ const scheduleIdle = (callback: () => void) => {
           className="fixed z-infinity w-44 -translate-y-full overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-md duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
           style={{ left: `min(${x}px, 100vw - 192px)`, top: `${y}px` }}
         >
-          <ScrollArea className="max-h-[204px] min-h-9 p-1" ref={setScrollParentRef}>
+          <ScrollArea
+            role="listbox"
+            aria-label="提及成員與 AI 助手"
+            className="max-h-[204px] min-h-9 p-1"
+            ref={setScrollParentRef}
+          >
             <Virtuoso
               ref={virtuosoRef}
               data={autoCompleteList}

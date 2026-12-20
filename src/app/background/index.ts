@@ -1,5 +1,6 @@
 import { EVENT } from '@/constants/event'
 import { messenger } from '@/messenger'
+import { isSafeHttpUrl } from '@/utils/url'
 import { browser } from 'wxt/browser'
 import { defineBackground } from 'wxt/utils/define-background'
 
@@ -18,16 +19,6 @@ const getOrigin = (rawUrl?: string): string | null => {
     return new URL(rawUrl).origin
   } catch {
     return null
-  }
-}
-
-const isSafeHttpUrl = (rawUrl?: string): rawUrl is string => {
-  if (!rawUrl) return false
-  try {
-    const parsed = new URL(rawUrl)
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
-  } catch {
-    return false
   }
 }
 
@@ -114,7 +105,7 @@ export default defineBackground({
       const hasActiveSameSiteTab = tabs.some((tab) => getOrigin(tab.url) === senderOrigin)
       if (hasActiveSameSiteTab) return
 
-      await browser.notifications
+      const notificationId = await browser.notifications
         .create(String(message.id), {
           type: 'basic',
           iconUrl: typeof message.userAvatar === 'string' && message.userAvatar ? message.userAvatar : 'logo.png',
@@ -124,11 +115,13 @@ export default defineBackground({
         })
         .catch(() => undefined)
 
-      await saveNotificationTab(String(message.id), {
-        id: sender.tab?.id,
-        url: senderUrl,
-        windowId: sender.tab?.windowId
-      })
+      if (notificationId !== undefined) {
+        await saveNotificationTab(String(message.id), {
+          id: sender.tab?.id,
+          url: senderUrl,
+          windowId: sender.tab?.windowId
+        })
+      }
     })
 
     messenger.onMessage(EVENT.NOTIFICATION_CLEAR, async ({ data: id }) => {

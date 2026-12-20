@@ -198,9 +198,7 @@ export const MESSAGE_LIST_STORAGE_KEY = 'WEB_TALK_MESSAGE_LIST' as const
 
 export const APP_STATUS_STORAGE_KEY = 'WEB_TALK_APP_STATUS' as const
 /**
- * In chrome storage.sync, each key-value pair supports a maximum storage of 8kb
- * Image is encoded as base64, and the size is increased by about 33%.
- * 8kb * (1 - 0.33) = 5488 bytes
+ * Default byte target for generated room avatars (legacy default before local storage migration).
  */
 export const MAX_AVATAR_SIZE = 5120 as const
 

@@ -1,6 +1,7 @@
 import type { AppLocalePreference } from './uiText'
 import { getUiText, resolveAppLocale } from './uiText'
 import { loadAiApiConfig, requestAiCompletion } from './aiClient'
+import { escapePageContext, stripUrlQuery } from './url'
 
 export type PageSuggestionCategory = 'news' | 'learning' | 'general' | 'community' | 'shopping' | 'other'
 export type PageSuggestionMode = 'chat' | 'workspace'
@@ -100,15 +101,7 @@ export const requestPageSuggestions = async (
     providerKey = 'default'
   }
 
-  const sanitizedUrl = (() => {
-    if (!input.pageUrl) return ''
-    try {
-      const parsed = new URL(input.pageUrl)
-      return `${parsed.origin}${parsed.pathname}`
-    } catch {
-      return input.pageUrl.split(/[?#]/)[0]
-    }
-  })()
+  const sanitizedUrl = input.pageUrl ? stripUrlQuery(input.pageUrl) : ''
 
   const cacheKey = JSON.stringify({
     providerKey,
@@ -148,9 +141,9 @@ export const requestPageSuggestions = async (
           role: 'user',
           content: [
             '<page_context>',
-            input.pageTitle ? `Page title: ${input.pageTitle}` : '',
-            sanitizedUrl ? `Page URL: ${sanitizedUrl}` : '',
-            contextText ? `Page text excerpt:\n${contextText}` : '',
+            input.pageTitle ? `Page title: ${escapePageContext(input.pageTitle)}` : '',
+            sanitizedUrl ? `Page URL: ${escapePageContext(sanitizedUrl)}` : '',
+            contextText ? `Page text excerpt:\n${escapePageContext(contextText)}` : '',
             '</page_context>',
             'Please infer the page type and suggest prompts.'
           ]

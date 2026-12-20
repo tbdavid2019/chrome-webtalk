@@ -524,6 +524,13 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
     }
 
     const userContent = prompt || '[Image]'
+    const priorHistory = (
+      overridePrompt && chatMessagesRef.current.at(-1)?.role === 'user' && chatMessagesRef.current.at(-1)?.content === userContent
+        ? chatMessagesRef.current.slice(0, -1)
+        : chatMessagesRef.current
+    )
+      .slice(-10)
+      .map((msg) => ({ role: msg.role, content: msg.content }))
     const userMessage: ChatMessage = {
       id: nanoid(),
       role: 'user',
@@ -542,9 +549,6 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
     chatAbortRef.current = controller
 
     try {
-      const historyForModel = chatMessagesRef.current
-        .slice(-10)
-        .map((msg) => ({ role: msg.role, content: msg.content }))
       const result = await requestAiChatReply({
         prompt: userContent,
         pageTitle: pageMetaRef.current.title,
@@ -552,7 +556,7 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
         pageText,
         pageSummary: summary,
         imageDataUrls: currentImages.map((img) => img.dataUrl),
-        conversationHistory: historyForModel,
+        conversationHistory: priorHistory,
         language,
         mode: 'workspace',
         signal: controller.signal
@@ -606,18 +610,20 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleOpenHistory}
-            title={text.history}
-            aria-label={text.history}
-            className={cn(
-              'flex size-8 items-center justify-center rounded-full border border-border bg-popover text-foreground transition-colors hover:bg-saffron hover:text-ink dark:bg-card dark:hover:bg-saffron dark:hover:text-deep-blue-dark',
-              focusRingClass
-            )}
-          >
-            <HistoryIcon size={14} strokeWidth={1.8} />
-          </button>
+          {!isEmbed && (
+            <button
+              type="button"
+              onClick={handleOpenHistory}
+              title={text.history}
+              aria-label={text.history}
+              className={cn(
+                'flex size-8 items-center justify-center rounded-full border border-border bg-popover text-foreground transition-colors hover:bg-saffron hover:text-ink dark:bg-card dark:hover:bg-saffron dark:hover:text-deep-blue-dark',
+                focusRingClass
+              )}
+            >
+              <HistoryIcon size={14} strokeWidth={1.8} />
+            </button>
+          )}
           {!aiProxyEnabled && (
             <button
               type="button"
@@ -674,7 +680,7 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
             <button
               type="button"
               onClick={() => setSummaryError(null)}
-              aria-label={text.close}
+              aria-label="關閉錯誤提示"
               className={cn('shrink-0 rounded p-0.5 hover:bg-destructive/15', focusRingClass)}
             >
               <XIcon size={12} />
@@ -856,9 +862,12 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
                   type="button"
                   onClick={() => setChatImages((prev) => prev.filter((item) => item.id !== img.id))}
                   aria-label={`移除 ${img.name}`}
-                  className="absolute right-0.5 top-0.5 flex size-4 items-center justify-center rounded-full bg-background/90 text-foreground"
+                  className={cn(
+                    'absolute -right-1 -top-1 flex size-6 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-xs hover:bg-destructive hover:text-destructive-foreground',
+                    focusRingClass
+                  )}
                 >
-                  <XIcon size={10} />
+                  <XIcon size={12} />
                 </button>
               </div>
             ))}

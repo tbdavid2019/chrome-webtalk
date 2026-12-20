@@ -1,5 +1,39 @@
 # CHANGELOG
 
+## [2.10.0] - 2026-12-20
+
+### Added
+
+- `src/utils/url.ts` 新增共用工具 `isSafeHttpUrl`、`stripUrlQuery` 與 `escapePageContext`，統一 URL 協定驗證、查詢參數清除與 `<page_context>` 跳脫邏輯。
+- `src/utils/aiClient.test.ts` 新增相對路徑 AI Proxy（`/api/webtalk/ai`）與非 Groq 供應商空白視覺模型退回測試。
+
+### Changed
+
+- **全面統一 AI Proxy 至 Cloudflare Worker（`https://webtalk.david888.com`）**：移除未同步加固的舊版 Vercel Serverless 代理端點 `api/webtalk/ai.ts`（保留 `vercel.json` 供靜態 Embed 檔案部署使用）。
+- **無障礙與減動支援**：`App.tsx` 包裹 `<MotionConfig reducedMotion="user">` 並同步 `.dark` / `--font-ui` 至 `#root` Portal 容器；`tailwind.css` 新增 `@media (prefers-reduced-motion: reduce)`；`AppButton` 隱藏鈕放大至 `24×24px` 並支援鍵盤 focus/blur；`SummaryPanel` 附圖刪除鈕放大至 `24×24px`、錯誤關閉鈕修正 `aria-label`、Embed 模式隱藏無監聽器的 History 按鈕；`EmojiButton` 補齊表情 `aria-label`；`options/index.html` 與 `history/index.html` 更新 `lang="zh-Hant"`；`History` 同步讀取 `userInfo.themeMode`；`Options`/`History` 同步 `.dark` 至 `document.documentElement`。
+- **品牌與 Embed 說明頁優化**：`site.webmanifest` 改用品牌色 `#fff0cc` / `#FFB010`；`en.html` / `index.html` 修正手機版 390px 橫向溢出、`min-width: 0`、`var(--border-color)`、`max-width: 68ch` 與 `text-wrap: balance/pretty`；`DanmakuMessage` 改用高對比深海藍底與暖米白字。
+- **清理確認死碼與殘留依賴**：移除未使用的 `AppSummaryButton.tsx`、`DirectChatView.tsx`、`Meteors.tsx`、`PulsatingButton.tsx` 與 `package.json` 殘留的 `html2canvas`；移除 `EmojiButton.tsx` 未綁定的 `handleCloseAutoFocus`。
+- **文件與驗證腳本同步**：更新 `llms-full.txt`（Cloudflare Worker、CORS、完整 `data-webtalk-*` 屬性、`tool` role 與錯誤碼）、`README.md` 與 `scripts/verify-embed-output.test.mjs`（對齊 `https://webtalk.david888.com` 與向量 `favicon.svg`）；更正 `src/constants/config.ts` 過時註解。
+- 保留全球 `WEB_TALK_VIRTUAL_ROOM` 自動加入行為（維持跨站即時在線核心體驗）。
+
+### Fixed
+
+- 修正 `src/utils/aiClient.ts` 在 `mode: 'proxy'` 下拒絕同源相對路徑 `/api/webtalk/ai` 的阻斷性錯誤，並移除 `testAiConnection` 多餘的雙重 `AbortController`；修正非 Groq 供應商空白 `visionModel` 誤落回 Groq 模型的問題。
+- 修正 `src/components/SummaryPanel.tsx` AI Workspace 每次提問（及重試）重複送出兩筆連續 `user` 訊息的問題。
+- 修正 `src/app/content/views/Main/index.tsx` 未驗證遠端 P2P `pageContext.url` 協定即呼叫 `window.open()` 的安全漏洞。
+- 修正 `src/worker/index.ts` Body 大小限制誤以 UTF-16 字元數而非 UTF-8 bytes 計算的問題。
+- 修正 `src/utils/requestAiChatReply.ts`、`src/hooks/useSummarize.ts`、`src/utils/requestPageSuggestions.ts` 的 `<page_context>` 標籤跳脫，並統一重用 `stripUrlQuery` 與 `escapePageContext`。
+- 修正 `src/domain/AppStatus.ts` 跨分頁 `storage.watch → set` 無限寫入迴圈、upstream `'text'` 未讀漏計與 event 名稱誤植；修正 `src/domain/Toast.ts` 漏接 upstream `'history-sync'`。
+- 修正 `src/domain/impls/Danmaku.ts` 每條彈幕 `createRoot()` 未 unmount 的記憶體洩漏。
+- 修正 `src/app/content/App.tsx` 房間清理 `useEffect` stale closure（改用 `leaveRoomRef.current()`），並於 Shadow DOM 容器補上 `Escape` 監聽以解決 WXT `isolateEvents` 阻擋問題。
+- 修正 `src/app/content/views/Footer/index.tsx` 殘留兩處裸 `requestIdleCallback`（改用 `scheduleIdle` 相容 Safari）、`Escape` 關閉 `@` 選單時 `stopPropagation()` 避免連帶關閉整窗，以及補齊 `role="listbox"`。
+- 修正 `src/platform/web.ts` 缺少 `localStorage` 例外防護、`src/utils/getSiteInfo.ts` `og:description` CSS selector 引號錯誤、`src/app/embed/main.tsx` `unmount()` 後清除 `window.WebTalk.mount`、`src/app/options/components/ApiSettingsForm.tsx` 覆寫 Groq 空白視覺模型、`src/app/options/components/Main.tsx` `min-w-screen` 水平溢出與 `src/app/background/index.ts` 通知建立失敗仍寫入分頁映射的問題。
+
+### Build
+
+- 版本升級至 `2.10.0`。
+- 未新增 Chrome 權限（維持 `["storage", "notifications", "tabs"]`）。
+
 ## [2.9.0] - 2026-12-20
 
 ### Added

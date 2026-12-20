@@ -126,7 +126,7 @@ export const createWebTalkMount = (capabilities: WebTalkEmbedCapabilities) => {
     const rootElement = document.createElement('div')
     rootElement.id = 'root'
     shadowRoot.append(rootElement)
-    setRootNode(shadowRoot)
+    setRootNode(rootElement)
 
     const root: Root = createRoot(rootElement)
     root.render(
@@ -145,18 +145,22 @@ export const createWebTalkMount = (capabilities: WebTalkEmbedCapabilities) => {
       </React.StrictMode>
     )
 
+    const mountFn = createWebTalkMount(capabilities)
     const controller: WebTalkController = {
       roomId,
       unmount: () => {
         root.unmount()
         setRootNode(null)
         host.remove()
-        window.WebTalk = undefined
+        window.WebTalk = {
+          mount: mountFn,
+          unmount: () => undefined
+        }
       }
     }
 
     window.WebTalk = {
-      mount: createWebTalkMount(capabilities),
+      mount: mountFn,
       unmount: controller.unmount
     }
 

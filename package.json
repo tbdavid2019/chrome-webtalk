@@ -1,7 +1,7 @@
 {
   "name": "web-talk-333",
   "displayName": "WebTalk 333 - Chat and Summarize on any website.",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "description": "Chat with friends on any website. Summary of the page content. WebRTC P2P.",
   "type": "module",
   "scripts": {
@@ -84,7 +84,6 @@
     "danmu": "^0.14.0",
     "date-fns": "^4.1.0",
     "framer-motion": "^11.11.17",
-    "html2canvas": "^1.4.1",
     "idb-keyval": "^6.2.1",
     "lucide-react": "^0.548.0",
     "nanoid": "^5.0.8",
