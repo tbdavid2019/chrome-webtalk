@@ -11,11 +11,23 @@ Cloudflare Worker 提供正式網域 **`https://webtalk.david888.com`** 的 Embe
 4. `pnpm test`（單元測試）
 5. `pnpm run deploy:worker:preview`（建置 Embed 並部署 Worker）
 
-### 必要的 Secrets
-- `CLOUDFLARE_API_TOKEN`：Cloudflare API Token（具備 Workers 編輯權限）。
-- `CLOUDFLARE_ACCOUNT_ID`：Cloudflare Account ID。
-- Worker Secret：`LLM_API_KEY`（透過 `wrangler secret put LLM_API_KEY` 設定；未設定時 `/api/webtalk/ai` 會直接回傳 `503 AI_NOT_CONFIGURED`）。
-- 選用 Worker 環境變數：`WEBTALK_ALLOWED_ORIGINS`（逗號分隔白名單）、`LLM_MODEL`、`LLM_BASE_URL`、`LLM_VISION_MODEL`、`LLM_VISION_BASE_URL`。
+### 必要的 Secrets 與環境變數
+- GitHub Actions Secrets：
+  - `CLOUDFLARE_API_TOKEN`：Cloudflare API Token（具備 Workers 編輯權限）。
+  - `CLOUDFLARE_ACCOUNT_ID`：Cloudflare Account ID。
+- Cloudflare Worker Secrets / Vars（本機開發請複製 `.dev.vars.example` 為 `.dev.vars`；打包擴充套件 `.env.example` **不含**這些後端變數）：
+  - `LLM_API_KEY`（透過 `wrangler secret put LLM_API_KEY` 設定；若主/備援金鑰皆未設定，`/api/webtalk/ai` 會回傳 `503 AI_NOT_CONFIGURED`）。
+  - 選用主要參數：`LLM_MODEL`、`LLM_BASE_URL`、`LLM_VISION_MODEL`、`LLM_VISION_BASE_URL`。
+  - 選用備援 Failover 參數：`LLM_FALLBACK_API_KEY`（建議用 `wrangler secret put LLM_FALLBACK_API_KEY`）、`LLM_FALLBACK_MODEL`、`LLM_FALLBACK_BASE_URL`、`LLM_FALLBACK_VISION_MODEL`、`LLM_FALLBACK_VISION_BASE_URL`。當 Primary 回傳 `402` / `429` / `5xx`、逾時或網路錯誤時會自動切換（單次逾時收斂為 20 秒以符合前端 45 秒上限；自訂 `LLM_FALLBACK_BASE_URL` 時必須同時設定 `LLM_FALLBACK_MODEL`）。
+  - 選用 CORS 白名單：`WEBTALK_ALLOWED_ORIGINS`（逗號分隔）。未設定時預設允許同源、`https://webtalk.david888.com` 與瀏覽器擴充套件來源；**手動設定時務必包含正式 Chrome Web Store ID**：`chrome-extension://hhhdloelamldfadfobnhdhpfmbbdppdb`。
+
+## 環境設定檔職責分工
+
+| 用途 | 檔案 / 位置 | 參數 |
+| --- | --- | --- |
+| 打包 Chrome / Firefox ZIP & Embed 網站（`./scripts/pack-with-env.sh`） | `.env`（範本 `.env.example`） | 僅非機密：`WEBTALK_DOMAIN`、`BUILD_TARGET`、`RUN_CHECKS` |
+| Cloudflare Worker 本機開發（`wrangler dev`） | `.dev.vars`（範本 `.dev.vars.example`） | `LLM_API_KEY`、`LLM_MODEL`、`LLM_BASE_URL`、`LLM_VISION_*`、`LLM_FALLBACK_*`、`WEBTALK_ALLOWED_ORIGINS` |
+| Cloudflare Worker 正式站 | `wrangler secret put`（非機密可放 `wrangler.jsonc` `vars`） | `LLM_API_KEY`（必填）及選填 `LLM_FALLBACK_API_KEY` 與上述參數 |
 
 ## 本機手動部署
 

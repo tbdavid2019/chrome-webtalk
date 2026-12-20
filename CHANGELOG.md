@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## [2.12.0] - 2026-12-21
+
+### Added
+
+- **Cloudflare Worker 備援 LLM Failover**：`src/worker/index.ts` 新增選填的備援供應商設定（`LLM_FALLBACK_API_KEY`、`LLM_FALLBACK_MODEL`、`LLM_FALLBACK_BASE_URL`、`LLM_FALLBACK_VISION_MODEL`、`LLM_FALLBACK_VISION_BASE_URL`）；當主要供應商回傳 `402` / `429` / `5xx`、逾時或網路錯誤時自動切換備援，且啟用備援時將單次逾時收斂至 `20s` 以配合前端 `45s` 上限。自訂 `LLM_FALLBACK_BASE_URL` 時需明確設定 `LLM_FALLBACK_MODEL` 才會啟用。
+- **Worker Failover 單元測試**：新增 `src/worker/index.test.ts`，涵蓋 `429` / 網路錯誤切換、`400` 不切換、未指定備援模型略過、主金鑰缺席直連備援及雙缺回傳 `503 AI_NOT_CONFIGURED`。
+- **前後端環境範本分離**：新增 `.dev.vars.example` 專門記載 Cloudflare Worker 本機開發與正式站後端變數（含備援變數與 Chrome Web Store ID `chrome-extension://hhhdloelamldfadfobnhdhpfmbbdppdb` 白名單提醒），`.gitignore` 同步放行 `!.dev.vars.example`。
+
+### Changed
+
+- **`.env.example` 與打包腳本職責明確化**：`.env.example` 僅保留非機密打包與建置參數（`WEBTALK_DOMAIN`、`BUILD_TARGET`、`RUN_CHECKS`、`WEBTALK_EMBED_VARIANT`）；`scripts/pack-with-env.sh` 補充 `LLM_FALLBACK_API_KEY` 及其他後端變數的清楚忽略警告訊息。
+- **文件同步**：更新 `docs/deploy-cloudflare-worker.md` 與 `README.md`，補齊免費 AI 代理 Failover 與 `.env` / `.dev.vars` / Cloudflare Secret 三層分工說明。
+
+### Fixed
+
+- **修正推理模型連線測試誤報失敗**：將 `src/utils/aiClient.ts` 的 `testAiConnection()` `maxTokens` 由 `8` 提高至 `128`，避免 `openai/gpt-oss-120b` 等推理模型把 token 用盡於 `reasoning` 欄位而回傳空白 `content`（同步更新 `src/utils/aiClient.test.ts`）。
+
+### Build
+
+- 版本升級至 `2.12.0`。
+- 未新增 Chrome 權限（維持 `["storage", "notifications", "tabs"]`）。
+
 ## [2.11.0] - 2026-12-20
 
 ### Added

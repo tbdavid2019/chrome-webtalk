@@ -38,8 +38,11 @@ load_build_env() {
       WEBTALK_DOMAIN|BUILD_TARGET|RUN_CHECKS)
         export "$key=$val"
         ;;
-      LLM_API_KEY|*_API_KEY|*_SECRET|*_TOKEN)
+      LLM_API_KEY|LLM_FALLBACK_API_KEY|*_API_KEY|*_SECRET|*_TOKEN)
         echo "[warn] Ignoring secret variable '$key' (backend secrets must NOT be bundled into extension ZIP)."
+        ;;
+      LLM_MODEL|LLM_BASE_URL|LLM_VISION_MODEL|LLM_VISION_BASE_URL|LLM_FALLBACK_MODEL|LLM_FALLBACK_BASE_URL|LLM_FALLBACK_VISION_MODEL|LLM_FALLBACK_VISION_BASE_URL|WEBTALK_ALLOWED_ORIGINS)
+        echo "[warn] Ignoring Worker backend variable '$key' (belongs in .dev.vars or Cloudflare Worker Secret/vars, not extension ZIP)."
         ;;
       *)
         echo "[skip] Ignoring unrecognized variable '$key'"

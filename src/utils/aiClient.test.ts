@@ -83,7 +83,7 @@ test('tests the selected provider with a capped prompt and selected credentials'
     assert.equal(requestUrl, 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions')
     assert.equal(new Headers(requestHeaders).get('Authorization'), 'Bearer selected-provider-key')
     assert.equal(JSON.parse(requestBody).model, 'gemini-test-model')
-    assert.equal(JSON.parse(requestBody).max_tokens, 8)
+    assert.equal(JSON.parse(requestBody).max_tokens, 128)
     assert.deepEqual(JSON.parse(requestBody).messages, [{ role: 'user', content: 'Reply with OK only.' }])
   } finally {
     globalThis.fetch = originalFetch
@@ -145,10 +145,12 @@ test('routes Groq blank-key test requests to the WebTalk AI proxy even when base
   const originalFetch = globalThis.fetch
   let requestUrl = ''
   let requestHeaders: HeadersInit | undefined
+  let requestBody = ''
   configurePlatform(makePlatform({ provider: 'groq', apiKey: '', apiBaseURL: 'https://api.groq.com/openai/v1' }))
   globalThis.fetch = async (input, init) => {
     requestUrl = String(input)
     requestHeaders = init?.headers
+    requestBody = String(init?.body)
     return new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
@@ -165,6 +167,7 @@ test('routes Groq blank-key test requests to the WebTalk AI proxy even when base
     })
     assert.equal(requestUrl, 'https://webtalk.david888.com/api/webtalk/ai')
     assert.equal(new Headers(requestHeaders).has('Authorization'), false)
+    assert.equal(JSON.parse(requestBody).max_tokens, 128)
   } finally {
     globalThis.fetch = originalFetch
     configurePlatform(originalPlatform)

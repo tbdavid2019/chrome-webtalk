@@ -38,6 +38,11 @@ WebTalk Embed 有純聊天 `webtalk-chat.js` 與含 AI 摘要／對話的 `webta
 
 ## 🆕 近期更新
 
+- 🔄 **免費 AI 代理 Failover、連線測試修正與環境範本分離 (v2.12.0)**：
+  - **Worker 備援 LLM Failover**：Cloudflare Worker（`https://webtalk.david888.com/api/webtalk/ai`）支援選填 `LLM_FALLBACK_API_KEY` / `LLM_FALLBACK_MODEL` / `LLM_FALLBACK_BASE_URL` / `LLM_FALLBACK_VISION_*`；主要供應商遇 `402` / `429` / `5xx`、逾時或網路異常時自動切換備援，擴充套件維持零金鑰打包且無需重新上架即可替換後端模型。
+  - **修正推理模型測試誤報**：`testAiConnection()` 的 `maxTokens` 由 `8` 提高至 `128`，避免 `openai/gpt-oss-120b` 等推理模型把 token 耗盡在 `reasoning` 欄位而誤報「模型未回傳文字內容」。
+  - **環境設定檔分離**：`.env.example` 僅保留非機密打包參數（`WEBTALK_DOMAIN`、`BUILD_TARGET`、`RUN_CHECKS`）；Cloudflare Worker 本機變數移至 `.dev.vars.example`，正式站機密透過 `wrangler secret put` 管理。詳見 [Cloudflare Worker 部署指南](docs/deploy-cloudflare-worker.md)。未新增 Chrome 權限。
+
 - 🔐 **BYOK 金鑰隔離、P2P 訊息簽章與架構瘦身 (v2.11.0)**：
   - **API Key 隔離**：Background Service Worker 啟用 `browser.storage.local` `TRUSTED_CONTEXTS`，明文 BYOK API Key 僅留在受信任的擴充頁面與 Service Worker；content script 透過 `messenger` 取得去敏狀態並由背景代發 AI 請求，不再於一般網頁讀取或渲染 API Key。
   - **P2P 身分簽章**：使用 Web Crypto ECDSA P-256 為聊天與撤回訊息簽章並執行 TOFU（Trust-On-First-Use）金鑰釘選，阻擋同房冒充與未授權撤回（相容舊版未簽章訊息）；同步對 `atUsers[].positions` 加入邊界防護。

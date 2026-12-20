@@ -49,6 +49,7 @@ web-ext.config.ts
 .env.local
 .dev.vars
 !.env.example
+!.dev.vars.example
 
 # Git hooks / commit tooling
 .husky/_/

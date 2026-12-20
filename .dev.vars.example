@@ -1,0 +1,42 @@
+# ==============================================================================
+# WebTalk 333 — Cloudflare Worker Local Development Variables (.dev.vars)
+# ==============================================================================
+# 用途：供 `wrangler dev` 本機開發 Cloudflare Worker（src/worker/index.ts）使用。
+# 使用方式：複製為 `.dev.vars`（已受 .gitignore 保護，絕不可提交至 Git 或包進 ZIP）。
+# 正式站設定：請使用 `wrangler secret put LLM_API_KEY` 等命令寫入 Cloudflare Secrets；
+#             非機密參數（模型名稱、Base URL、Allowed Origins）也可放 wrangler.jsonc vars。
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 主要 AI 供應商（Primary）
+# ------------------------------------------------------------------------------
+# 必填（除非僅啟用下方 LLM_FALLBACK_API_KEY）：後端 LLM 供應商 API Key
+LLM_API_KEY=your_llm_api_key_here
+
+# 選填：純文字／推理模型與 Base URL
+LLM_MODEL=openai/gpt-oss-120b
+LLM_BASE_URL=https://api.groq.com/openai/v1
+
+# 選填：視覺（圖片問答）模型與 Base URL（未填 Base URL 時沿用 LLM_BASE_URL）
+LLM_VISION_MODEL=meta-llama/llama-4-scout-17b-16e-instruct
+LLM_VISION_BASE_URL=https://api.groq.com/openai/v1
+
+# ------------------------------------------------------------------------------
+# 備援免費 AI 供應商（Failover，選填）
+# ------------------------------------------------------------------------------
+# 當 Primary 回傳 402 / 429 / 5xx 或逾時／網路異常時自動切換（單次逾時收斂為 20 秒以符合前端 45 秒上限）。
+# 注意：若設定自訂 LLM_FALLBACK_BASE_URL（如 Google Gemini / OpenRouter），
+#       必須同時指定對應的 LLM_FALLBACK_MODEL，否則會自動略過該備援目標。
+# LLM_FALLBACK_API_KEY=your_fallback_llm_api_key_here
+# LLM_FALLBACK_MODEL=gemini-2.5-flash
+# LLM_FALLBACK_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+# LLM_FALLBACK_VISION_MODEL=gemini-2.5-flash
+# LLM_FALLBACK_VISION_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+
+# ------------------------------------------------------------------------------
+# CORS 允許來源白名單（選填）
+# ------------------------------------------------------------------------------
+# 逗號分隔。未設定時預設僅允許：同源、https://webtalk.david888.com 及瀏覽器擴充套件來源。
+# ⚠️ 一旦手動設定此變數，務必一併包含正式上架的 Chrome Web Store 擴充套件 ID：
+#    chrome-extension://hhhdloelamldfadfobnhdhpfmbbdppdb
+# WEBTALK_ALLOWED_ORIGINS=https://webtalk.david888.com,chrome-extension://hhhdloelamldfadfobnhdhpfmbbdppdb

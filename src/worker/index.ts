@@ -7,7 +7,19 @@ interface Env {
   LLM_BASE_URL?: string
   LLM_VISION_MODEL?: string
   LLM_VISION_BASE_URL?: string
+  LLM_FALLBACK_API_KEY?: string
+  LLM_FALLBACK_MODEL?: string
+  LLM_FALLBACK_BASE_URL?: string
+  LLM_FALLBACK_VISION_MODEL?: string
+  LLM_FALLBACK_VISION_BASE_URL?: string
   WEBTALK_ALLOWED_ORIGINS?: string
+}
+
+interface UpstreamTarget {
+  name: 'primary' | 'fallback'
+  apiKey: string
+  model: string
+  baseURL: string
 }
 
 const PREVIEW_ORIGIN_PLACEHOLDER = 'https://__WEBTALK_PREVIEW_ORIGIN__'
@@ -19,8 +31,56 @@ const MAX_BODY_BYTES = 500_000
 const MAX_MESSAGES = 24
 const MAX_TOKENS_CAP = 4096
 const UPSTREAM_TIMEOUT_MS = 45_000
+const UPSTREAM_FAILOVER_TIMEOUT_MS = 20_000
 const RATE_LIMIT_WINDOW_MS = 60_000
 const RATE_LIMIT_MAX_REQUESTS = 30
+
+const isRetryableUpstreamStatus = (status: number): boolean =>
+  status === 402 || status === 429 || status >= 500
+
+const resolveUpstreamTargets = (env: Env, route: 'text' | 'vision'): UpstreamTarget[] => {
+  const targets: UpstreamTarget[] = []
+
+  const primaryApiKey = env.LLM_API_KEY?.trim()
+  if (primaryApiKey) {
+    const model =
+      route === 'vision'
+        ? env.LLM_VISION_MODEL?.trim() || DEFAULT_VISION_MODEL
+        : env.LLM_MODEL?.trim() || DEFAULT_TEXT_MODEL
+    const baseURL = (
+      route === 'vision'
+        ? env.LLM_VISION_BASE_URL?.trim() || env.LLM_BASE_URL?.trim() || DEFAULT_BASE_URL
+        : env.LLM_BASE_URL?.trim() || DEFAULT_BASE_URL
+    ).replace(/\/+$/, '')
+    targets.push({ name: 'primary', apiKey: primaryApiKey, model, baseURL })
+  }
+
+  const fallbackApiKey = env.LLM_FALLBACK_API_KEY?.trim()
+  if (fallbackApiKey) {
+    const rawFallbackBaseURL = (
+      route === 'vision'
+        ? env.LLM_FALLBACK_VISION_BASE_URL?.trim() || env.LLM_FALLBACK_BASE_URL?.trim() || ''
+        : env.LLM_FALLBACK_BASE_URL?.trim() || ''
+    ).replace(/\/+$/, '')
+    const fallbackModel = (
+      route === 'vision'
+        ? env.LLM_FALLBACK_VISION_MODEL?.trim() || env.LLM_FALLBACK_MODEL?.trim() || ''
+        : env.LLM_FALLBACK_MODEL?.trim() || ''
+    ) || (!rawFallbackBaseURL ? (route === 'vision' ? DEFAULT_VISION_MODEL : DEFAULT_TEXT_MODEL) : '')
+
+    // Only activate a custom fallback endpoint when a matching model is explicitly configured.
+    if (fallbackModel) {
+      targets.push({
+        name: 'fallback',
+        apiKey: fallbackApiKey,
+        model: fallbackModel,
+        baseURL: rawFallbackBaseURL || DEFAULT_BASE_URL
+      })
+    }
+  }
+
+  return targets
+}
 
 // Best-effort per-isolate rate limiter (complements edge WAF / Cloudflare Rate Limiting rules).
 const ipBuckets = new Map<string, { count: number; resetAt: number }>()
@@ -129,11 +189,6 @@ const handleAiRequest = async (request: Request, env: Env): Promise<Response> =>
     return jsonError(429, 'RATE_LIMITED', 'Too many requests. Please wait a minute and try again.', corsHeaders)
   }
 
-  const apiKey = env.LLM_API_KEY?.trim()
-  if (!apiKey) {
-    return jsonError(503, 'AI_NOT_CONFIGURED', 'The AI service is not configured on this server.', corsHeaders)
-  }
-
   const contentLength = Number(request.headers.get('content-length') || 0)
   if (contentLength > MAX_BODY_BYTES) {
     return jsonError(413, 'PAYLOAD_TOO_LARGE', 'The AI request is too large.', corsHeaders)
@@ -171,15 +226,10 @@ const handleAiRequest = async (request: Request, env: Env): Promise<Response> =>
 
   const route = body.route === 'vision' ? 'vision' : 'text'
   // Server owns model selection to prevent arbitrary model/cost abuse on the starter proxy.
-  const model =
-    route === 'vision'
-      ? env.LLM_VISION_MODEL?.trim() || DEFAULT_VISION_MODEL
-      : env.LLM_MODEL?.trim() || DEFAULT_TEXT_MODEL
-  const baseURL = (
-    route === 'vision'
-      ? env.LLM_VISION_BASE_URL?.trim() || env.LLM_BASE_URL?.trim() || DEFAULT_BASE_URL
-      : env.LLM_BASE_URL?.trim() || DEFAULT_BASE_URL
-  ).replace(/\/+$/, '')
+  const targets = resolveUpstreamTargets(env, route)
+  if (targets.length === 0) {
+    return jsonError(503, 'AI_NOT_CONFIGURED', 'The AI service is not configured on this server.', corsHeaders)
+  }
 
   const requestedMaxTokens = typeof body.max_tokens === 'number' && Number.isFinite(body.max_tokens)
     ? Math.floor(body.max_tokens)
@@ -188,42 +238,56 @@ const handleAiRequest = async (request: Request, env: Env): Promise<Response> =>
     requestedMaxTokens && requestedMaxTokens > 0
       ? Math.min(requestedMaxTokens, MAX_TOKENS_CAP)
       : undefined
+  const perAttemptTimeoutMs = targets.length > 1 ? UPSTREAM_FAILOVER_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS
 
-  try {
-    const upstream = await fetch(`${baseURL}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model,
-        messages: body.messages,
-        ...(maxTokens ? { max_tokens: maxTokens } : {}),
-        ...(Array.isArray(body.tools) && body.tools.length
-          ? { tools: body.tools, tool_choice: body.tool_choice === 'none' ? 'none' : 'auto' }
-          : {})
-      }),
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
-    })
+  let lastError: unknown = null
+  for (let index = 0; index < targets.length; index += 1) {
+    const target = targets[index]
+    const hasNext = index < targets.length - 1
+    try {
+      const upstream = await fetch(`${target.baseURL}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${target.apiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model: target.model,
+          messages: body.messages,
+          ...(maxTokens ? { max_tokens: maxTokens } : {}),
+          ...(Array.isArray(body.tools) && body.tools.length
+            ? { tools: body.tools, tool_choice: body.tool_choice === 'none' ? 'none' : 'auto' }
+            : {})
+        }),
+        signal: AbortSignal.timeout(perAttemptTimeoutMs)
+      })
 
-    const upstreamBody = await upstream.text()
-    return new Response(upstreamBody, {
-      status: upstream.status,
-      headers: {
-        ...corsHeaders,
-        'Content-Type': upstream.headers.get('content-type') || 'application/json; charset=utf-8'
+      if (hasNext && isRetryableUpstreamStatus(upstream.status)) {
+        await upstream.body?.cancel().catch(() => undefined)
+        continue
       }
-    })
-  } catch (error) {
-    const isTimeout = error instanceof Error && error.name === 'TimeoutError'
-    return jsonError(
-      isTimeout ? 504 : 502,
-      isTimeout ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNAVAILABLE',
-      isTimeout ? 'The AI provider timed out.' : 'The AI provider is unavailable.',
-      corsHeaders
-    )
+
+      const upstreamBody = await upstream.text()
+      return new Response(upstreamBody, {
+        status: upstream.status,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': upstream.headers.get('content-type') || 'application/json; charset=utf-8'
+        }
+      })
+    } catch (error) {
+      lastError = error
+      if (hasNext) continue
+    }
   }
+
+  const isTimeout = lastError instanceof Error && lastError.name === 'TimeoutError'
+  return jsonError(
+    isTimeout ? 504 : 502,
+    isTimeout ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNAVAILABLE',
+    isTimeout ? 'The AI provider timed out.' : 'The AI provider is unavailable.',
+    corsHeaders
+  )
 }
 
 const rewriteGuideOrigin = async (request: Request, response: Response): Promise<Response> => {

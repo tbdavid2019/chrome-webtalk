@@ -269,7 +269,8 @@ export const testAiConnection = async (settings: ApiSettings): Promise<void> => 
     model: settings.apiModelName,
     visionModel: settings.apiVisionModelName,
     messages: [{ role: 'user', content: 'Reply with OK only.' }],
-    maxTokens: 8,
+    // Leave enough headroom for reasoning models (e.g. gpt-oss-120b) so content is not truncated empty.
+    maxTokens: 128,
     timeoutMs: 15_000
   })
   if (!result.content) throw new Error('API 回應沒有文字內容')
