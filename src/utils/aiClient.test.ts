@@ -140,12 +140,12 @@ test('reports HTTP status for a non-JSON API error response', async () => {
   }
 })
 
-test('routes to the WebTalk AI proxy when apiKey is empty', async () => {
+test('routes Groq blank-key test requests to the WebTalk AI proxy even when baseURL is provided', async () => {
   const originalPlatform = getPlatform()
   const originalFetch = globalThis.fetch
   let requestUrl = ''
   let requestHeaders: HeadersInit | undefined
-  configurePlatform(makePlatform({ provider: 'groq', apiKey: '' }))
+  configurePlatform(makePlatform({ provider: 'groq', apiKey: '', apiBaseURL: 'https://api.groq.com/openai/v1' }))
   globalThis.fetch = async (input, init) => {
     requestUrl = String(input)
     requestHeaders = init?.headers
@@ -156,16 +156,63 @@ test('routes to the WebTalk AI proxy when apiKey is empty', async () => {
   }
 
   try {
-    const result = await requestAiCompletion({
-      messages: [{ role: 'user', content: 'Hello' }],
+    await testAiConnection({
+      provider: 'groq',
       apiKey: '',
-      model: 'openai/gpt-oss-120b'
+      apiBaseURL: 'https://api.groq.com/openai/v1',
+      apiModelName: 'openai/gpt-oss-120b',
+      apiVisionModelName: 'meta-llama/llama-4-scout-17b-16e-instruct'
     })
     assert.equal(requestUrl, 'https://webtalk.david888.com/api/webtalk/ai')
     assert.equal(new Headers(requestHeaders).has('Authorization'), false)
-    assert.equal(result.content, 'OK')
   } finally {
     globalThis.fetch = originalFetch
+    configurePlatform(originalPlatform)
+  }
+})
+
+test('refuses to route non-Groq blank-key requests to the free WebTalk AI proxy', async () => {
+  const originalPlatform = getPlatform()
+  configurePlatform(
+    makePlatform({
+      provider: 'gemini',
+      apiKey: '',
+      apiBaseURL: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      apiModelName: 'gemini-model',
+      apiVisionModelName: 'gemini-model'
+    })
+  )
+
+  try {
+    await assert.rejects(
+      requestAiCompletion({
+        provider: 'gemini',
+        apiKey: '',
+        messages: [{ role: 'user', content: 'Hello' }]
+      }),
+      /API Key/
+    )
+  } finally {
+    configurePlatform(originalPlatform)
+  }
+})
+
+test('rejects insecure non-localhost HTTP base URLs to protect API keys', async () => {
+  const originalPlatform = getPlatform()
+  configurePlatform(makePlatform())
+
+  try {
+    await assert.rejects(
+      requestAiCompletion({
+        provider: 'custom',
+        apiKey: 'secret-key',
+        baseURL: 'http://evil.example/v1',
+        model: 'test-model',
+        messages: [{ role: 'user', content: 'Hello' }]
+      }),
+      /HTTPS/
+    )
+  } finally {
     configurePlatform(originalPlatform)
   }
 })

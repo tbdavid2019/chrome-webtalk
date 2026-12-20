@@ -79,7 +79,7 @@ const Header: FC = () => {
   }
 
   return (
-    <div className="relative z-10 flex h-15 items-center justify-between border-b-2 border-[#17324d]/15 dark:border-[#2b4a6b] bg-[#fff9e8] dark:bg-[#13273c] px-4 before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:bg-[#ffb010]">
+    <div className="relative z-10 flex h-15 items-center justify-between border-b-2 border-primary/15 dark:border-border bg-background dark:bg-card px-4 before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:bg-saffron">
       <div className="flex min-w-0 items-center gap-2.5">
         <div className="relative flex size-9 shrink-0 items-center justify-center rounded-xl border-2 border-[#17324d] bg-[#ffb010] p-1 shadow-[0_2px_0_#17324d] dark:border-[#ffb010] dark:bg-[#1b3450] dark:shadow-none">
           <Avatar className="size-full rounded-md">
@@ -212,7 +212,9 @@ const Header: FC = () => {
                     const isMe = user.userId === userInfo?.id
                     const isSelected = privateChatTarget?.userId === user.userId
                     return (
-                      <div
+                      <button
+                        type="button"
+                        disabled={isMe}
                         onClick={() => {
                           if (isMe) return
                           if (isSelected) {
@@ -223,8 +225,8 @@ const Header: FC = () => {
                           setChatUserListOpen(false)
                         }}
                         className={cn(
-                          'my-0.5 flex items-center gap-x-2 rounded-lg px-2 py-1.5 outline-none select-none transition-colors text-xs',
-                          !isMe && 'cursor-pointer hover:bg-muted/70 active:bg-muted',
+                          'my-0.5 flex w-full items-center gap-x-2 rounded-lg px-2 py-1.5 text-left outline-none select-none transition-colors text-xs focus-visible:ring-2 focus-visible:ring-ring',
+                          !isMe ? 'cursor-pointer hover:bg-muted/70 active:bg-muted' : 'cursor-default',
                           isSelected && 'bg-primary/10 border border-primary/20 text-primary font-semibold'
                         )}
                         title={isMe ? undefined : isSelected ? '取消私聊' : '點擊開始私聊'}
@@ -246,7 +248,7 @@ const Header: FC = () => {
                             私聊中
                           </span>
                         )}
-                      </div>
+                      </button>
                     )
                   }}
                 ></Virtuoso>

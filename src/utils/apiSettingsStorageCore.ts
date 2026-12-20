@@ -4,7 +4,7 @@ import {
   FALLBACK_GROQ_MODEL,
   FALLBACK_GROQ_VISION_MODEL
 } from '../constants/apiDefaults.ts'
-import { getApiProvider, isApiProvider, type ApiProvider } from './apiProviders.ts'
+import { API_PROVIDERS, getApiProvider, isApiProvider, type ApiProvider } from './apiProviders.ts'
 import type { PlatformStorage } from '../platform/index.ts'
 
 const STORAGE_KEY = 'webtalkApiSettings'
@@ -61,8 +61,9 @@ const normalizeSettings = (value: Record<string, unknown>): ApiSettings => {
   const rawProfiles = value.providerProfiles
   const providerProfiles: Partial<Record<ApiProvider, ApiProviderProfile>> = {}
   if (rawProfiles && typeof rawProfiles === 'object') {
-    for (const option of ['groq', 'gemini', 'xai', 'openai', 'deepseek', 'openrouter', 'custom'] as const) {
-      if (option in rawProfiles) providerProfiles[option] = normalizeProfile(option, (rawProfiles as Record<string, unknown>)[option])
+    for (const option of API_PROVIDERS) {
+      const id = option.id
+      if (id in rawProfiles) providerProfiles[id] = normalizeProfile(id, (rawProfiles as Record<string, unknown>)[id])
     }
   }
   providerProfiles[provider] ??= profileOf(settings)
@@ -113,7 +114,12 @@ export const loadApiProviderSettingsFromStorage = async (
 }
 
 export const saveApiSettingsToStorage = async (storage: PlatformStorage, settings: ApiSettings): Promise<void> => {
-  const current = await loadApiSettingsFromStorage(storage)
+  let current: ApiSettings
+  try {
+    current = await loadApiSettingsFromStorage(storage)
+  } catch {
+    current = defaultsFor(settings.provider)
+  }
   const providerProfiles = {
     ...current.providerProfiles,
     [current.provider]: profileOf(current),

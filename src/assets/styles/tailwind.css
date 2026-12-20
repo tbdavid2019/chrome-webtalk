@@ -154,8 +154,12 @@
   *,
   *::before,
   *::after {
-    font-family: var(--font-ui);
     box-sizing: border-box;
+  }
+
+  #root,
+  #app {
+    font-family: var(--font-ui);
   }
 
   html,
@@ -170,7 +174,9 @@
   code,
   kbd,
   samp,
-  pre {
+  pre,
+  pre code,
+  code * {
     font-family: 'JetBrainsMono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
       'Courier New', monospace;
   }

@@ -1,5 +1,42 @@
 # CHANGELOG
 
+## [2.9.0] - 2026-12-20
+
+### Added
+
+- AI 歷史紀錄頁新增即時搜尋、單筆刪除與清除全部確認視窗。
+- `SummaryPanel` 新增無障礙對話框語意（`role="dialog"`、`aria-label`）、鍵盤 `Escape` 關閉支援與 `focus-visible` 焦點環。
+- `aiClient.test.ts` 新增回歸測試：Groq 空金鑰帶 `baseURL` 仍正確導向 Proxy、非 Groq 空金鑰拒絕導向免費 Proxy、拒絕非本機 HTTP Base URL。
+
+### Changed
+
+- 以遠端 `origin/main`（`be79a3f`）為基準重建並整合更新，統一以 `https://webtalk.david888.com`（Cloudflare Worker）作為 Embed 預設主站，移除 `workers_dev` 次要入口。
+- 重構 `src/components/SummaryPanel.tsx`（由 1,220 行精簡至約 560 行），共用 `ApiSettingsForm` 單一來源、移除未接線的 `html2canvas` 與 `speak` 死碼、移除所有阻塞式 `alert()` 改用 Sonner Toast / inline `role="alert"`。
+- `Setup` 移除政治傾向示例文字與 `mockTextList.shift()` 副作用，改為中立歡迎訊息、支援 `Enter` 送出與空暱稱提示。
+- `Options` 移除背景 `Meteors` 動畫，統一為暖米／深藍／番紅花黃品牌視覺；`History` 改用共用 `<Markdown>` 並對齊品牌風格。
+- 全面清除 UI 介面 Emoji（`💡`、`✅`、`❌`、`❗`、`⚠️`、`✕`），統一改用 `lucide-react` 圖示；`favicon.svg` 改為向量品牌圖示。
+- 收斂 `MessageList`、`SummaryPanel`、`index.html`、`en.html` 的左側 `border-l-4` 樣式為完整邊框與語意 Token（通過 `impeccable detect` 零警告）。
+- 壓縮 `src/public/logo.png`（1024×1024 1.3 MB → 256×256 74 KB），移除重複入口 `src/app/history-page/`、未引用資源 `src/public/libs/`、`WordPullUp.tsx`，以及 5 個零引用套件（`@radix-ui/react-icons`、`vite-plugin-svgr`、`marked`、`webext-bridge`、`@webext-core/proxy-service`）。
+- `.github/workflows/deploy-worker.yml` 新增 `pnpm check` 與 `pnpm test` 驗證閘門、移除 `--config.minimum-release-age=0`，並補齊 `concurrency` 與最小權限。
+- `package.json` 修正 `clear` 腳本指向 `output`、`test` 腳本改用 glob；`pnpm-workspace.yaml` 補齊 `allowBuilds` 明確設定。
+
+### Fixed
+
+- 修正 `src/utils/aiClient.ts` 免費入門模式帶入 `baseURL` 時直打 Groq 無認證端點的致命 Bug，並防止非 Groq 供應商空金鑰靜默外洩頁面文字至 Proxy；補齊 HTTPS 檢查與預設 45 秒逾時。
+- 加固 `src/worker/index.ts`：加入 Origin 白名單、訊息/工具與 500 KB 大小驗證、伺服器端固定模型與 `max_tokens` 上限、per-isolate 限流與上游 timeout，並移除原樣轉發 `Host`/`Cookie`/`Authorization` 標頭的 Vercel 轉送路徑。
+- 加固 `src/utils/requestAiChatReply.ts`、`src/hooks/useSummarize.ts` 與 `src/utils/requestPageSuggestions.ts`：將不可信任網頁內容移出 `role: 'system'`、僅允許 `readOnlyHint === true` 的 WebMCP 工具自動執行、移除 URL query string、補齊快取上限/TTL 與失敗即刪除快取、防止過期摘要覆寫。
+- 修正 `src/components/Markdown.tsx` 與 `src/components/Link.tsx`：移除 `data:` 協議、修正 `target="_blank"`、`img` 補上 `referrerPolicy="no-referrer"`、停止將 inline `<code>` 包進 `<ScrollArea>`。
+- 修正 `src/domain/ChatRoom.ts` 與 `src/domain/impls/BaseRoom.ts`：撤回時間改用接收端時鐘、歷史同步不再復活已撤回訊息、補齊 `JSONR.parse` 與 `room.send` 例外保護。
+- 修正 `src/app/background/index.ts` 通知分頁改存 `browser.storage.session`、補齊 `.catch()` 與網址協議檢查；修正 `src/app/content/App.tsx` `beforeunload` 過期閉包、將 `<Toaster>` 移出 `<AppMain>`、修復 `AnimatePresence` 退場動畫與 `roomAvatars` 原地突變。
+- 修正 `src/app/content/views/Footer/index.tsx` Safari 相容性（`requestIdleCallback` fallback）、`atIndex === 0` 前導空白與無障礙屬性；修正 `ProfileForm.tsx` `form.watch('notificationEnabled')` 與過時 8 KB 頭像限制；修正 `tailwind.css` `*` 重置覆蓋 `<code>` 字型問題；修正 `apiSettingsStorageCore.ts` 異常供應商儲存死鎖；修正 `roomId.ts` `CSS.escape`；修正 `webExtensionDriver.ts` falsy 判斷；修正 `useFloatingDockOffset.ts` `localStorage` 例外防護。
+- 修正 `wxt.config.ts` 移除 `web_accessible_resources` 中不必要的 `history.html` / `options.html`，字型加上 `use_dynamic_url: true`。
+- 修正 `SummaryPanel` 簡體中文混雜繁體字問題與 `exportMarkdown` Blob URL 洩漏。
+
+### Build
+
+- 版本升級至 `2.9.0`。
+- 未新增 Chrome 權限（並收緊 `web_accessible_resources` 暴露範圍）。
+
 ## [2.8.16] - 2026-12-03
 
 ### Added

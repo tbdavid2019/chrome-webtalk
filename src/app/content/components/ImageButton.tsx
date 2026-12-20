@@ -33,11 +33,14 @@ const ImageButton = ({ onSelect, onSelectMultiple, disabled, multiple = false }:
 
   return (
     <Button
+      type="button"
       disabled={disabled}
       onClick={handleClick}
       variant="ghost"
       size="icon"
       className="size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors"
+      title="上傳圖片"
+      aria-label="上傳圖片"
     >
       <ImageIcon size={18} strokeWidth={1.8} />
     </Button>

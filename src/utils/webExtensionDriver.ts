@@ -13,7 +13,7 @@ export const webExtensionDriver: (opts: WebExtensionDriverOptions) => Driver = d
   const _storageListener: (changes: Record<string, Browser.storage.StorageChange>) => void = (changes) => {
     Object.entries(changes).forEach(([key, { newValue }]) => {
       _listeners.forEach((callback) => {
-        callback(newValue ? 'update' : 'remove', key)
+        callback(newValue === undefined ? 'remove' : 'update', key)
       })
     })
   }

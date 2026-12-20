@@ -12,7 +12,7 @@ const Link = forwardRef<HTMLAnchorElement, LinkProps>(({ href, className, childr
   return (
     <a
       href={href}
-      target={href}
+      target="_blank"
       rel="noopener noreferrer"
       className={cn(underline && 'hover:underline', className)}
       ref={ref}

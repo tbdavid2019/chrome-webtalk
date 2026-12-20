@@ -1,4 +1,4 @@
-import { type FC, useMemo, useState } from 'react'
+import { type FC, useEffect, useMemo, useRef, useState } from 'react'
 import { useRemeshDomain, useRemeshQuery, useRemeshSend } from 'remesh-react'
 
 import MessageList from '../../components/MessageList'
@@ -19,6 +19,15 @@ const Main: FC<{ enableAi?: boolean }> = ({ enableAi = true }) => {
   const userInfoDomain = useRemeshDomain(UserInfoDomain())
   const toastDomain = useRemeshDomain(ToastDomain())
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null)
+  const copyTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
 
   const userInfo = useRemeshQuery(userInfoDomain.query.UserInfoQuery())
   const text = getUiText(userInfo?.language)
@@ -106,8 +115,12 @@ const Main: FC<{ enableAi?: boolean }> = ({ enableAi = true }) => {
       await navigator.clipboard.writeText(payload)
       setCopiedMessageId(message.id)
       send(toastDomain.command.SuccessCommand({ message: text.copyWithUrlSuccess, duration: 1500 }))
-      window.setTimeout(() => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+      copyTimerRef.current = window.setTimeout(() => {
         setCopiedMessageId((current) => (current === message.id ? null : current))
+        copyTimerRef.current = null
       }, 1500)
     } catch (error) {
       console.error('[WebTalk] Failed to copy message', error)

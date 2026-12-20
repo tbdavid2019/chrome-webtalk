@@ -13,24 +13,24 @@
 
 ### 🌐 Website Embed
 
-除了 Chrome Extension，本專案也提供可嵌入一般網站的 WebTalk Embed。正式站長安裝指南與線上體驗在 **[https://webtalk-nine.vercel.app/](https://webtalk-nine.vercel.app/)**；這是提供網站站長直接複製程式碼、選擇房間策略與測試 WebTalk 的正式網站。
+除了 Chrome Extension，本專案也提供可嵌入一般網站的 WebTalk Embed。正式站長安裝指南與線上體驗在 **[https://webtalk.david888.com/](https://webtalk.david888.com/)**（由 Cloudflare Worker 提供靜態資源與 AI API 代理）。
 
-Cloudflare Worker 部署可用 pnpm deploy:worker:preview 建置與發布。支援自訂網域 **[https://webtalk.david888.com/](https://webtalk.david888.com/)** 與 workers.dev 網域；站台提供 Embed 腳本與站長指南，AI API 由 Worker 轉送至既有 Vercel API。正式 Vercel 網域維持不變，完整設定請參考 [Cloudflare Worker 預覽部署指南](docs/deploy-cloudflare-worker.md)。
+Cloudflare Worker 部署可用 `pnpm deploy:worker:preview` 建置與發布（為保留既有 Secrets 與自訂網域綁定，Wrangler 腳本名稱維持 `webtalk-embed-preview`，並已停用 `workers.dev` 次要入口）。完整設定請參考 [Cloudflare Worker 部署指南](docs/deploy-cloudflare-worker.md)。
 
 WebTalk Embed 有純聊天 `webtalk-chat.js` 與含 AI 摘要／對話的 `webtalk.js`。若不知道怎麼選，建議直接使用「聊天＋AI＋全站共用聊天室」：
 
 ```html
 <script
   async
-  src="https://webtalk-nine.vercel.app/webtalk.js"
+  src="https://webtalk.david888.com/webtalk.js"
   data-webtalk-scope="origin"
-  data-webtalk-ai-endpoint="https://webtalk-nine.vercel.app/api/webtalk/ai"
+  data-webtalk-ai-endpoint="https://webtalk.david888.com/api/webtalk/ai"
 ></script>
 ```
 
-手機預設是下半螢幕聊天覆蓋層，可用 `data-webtalk-mobile-placement="top"` 改為上半部。沒有 page meta 的頁面不應載入 Embed script，例如 Wiki edit 頁；CRM 則可以使用 `data-webtalk-auto-mount="false"`，在登入成功後呼叫 `window.WebTalk.mount()`。完整參數、聊天室策略與 AI 資料流請直接閱讀 [WebTalk Embed 接入指南（繁中）](https://webtalk-nine.vercel.app/) 或 [English guide](https://webtalk-nine.vercel.app/en.html)；部署細節請參考 [Vercel 部署指南](docs/deploy-vercel.md)。
+手機預設是下半螢幕聊天覆蓋層，可用 `data-webtalk-mobile-placement="top"` 改為上半部。沒有 page meta 的頁面不應載入 Embed script，例如 Wiki edit 頁；CRM 則可以使用 `data-webtalk-auto-mount="false"`，在登入成功後呼叫 `window.WebTalk.mount()`。完整參數、聊天室策略與 AI 資料流請直接閱讀 [WebTalk Embed 接入指南（繁中）](https://webtalk.david888.com/) 或 [English guide](https://webtalk.david888.com/en.html)。
 
-這個正式站點是給一般網站站長使用的安裝與體驗入口；目前版本定位為多人即時交流與現場互動工具，不是客服工具，未提供客服分流、工單或客服後台。Vercel 建置時可設定 `WEBTALK_DOMAIN=https://webtalk-nine.vercel.app/`，讓教學頁自動帶入正確的 script 與 AI endpoint 網域；未設定時也會使用這個網址作為預設值。一般使用者可從 [Chrome Web Store 安裝 WebTalk 333](https://chromewebstore.google.com/detail/webtalk-333-chat-and-summ/hhhdloelamldfadfobnhdhpfmbbdppdb)。
+這個正式站點是給一般網站站長使用的安裝與體驗入口；目前版本定位為多人即時交流與現場互動工具，不是客服工具，未提供客服分流、工單或客服後台。建置時預設使用 `https://webtalk.david888.com`（亦可透過 `WEBTALK_DOMAIN` 覆寫）。一般使用者可從 [Chrome Web Store 安裝 WebTalk 333](https://chromewebstore.google.com/detail/webtalk-333-chat-and-summ/hhhdloelamldfadfobnhdhpfmbbdppdb)。
 
 安裝後，你將能在任何網站上開啟聊天室，再也不怕一個人上網啦！還能使用 AI 摘要功能快速了解網頁內容！
 
@@ -38,6 +38,11 @@ WebTalk Embed 有純聊天 `webtalk-chat.js` 與含 AI 摘要／對話的 `webta
 
 ## 🆕 近期更新
 
+- 🛡️ **全面安全加固、架構瘦身與品牌視覺統一 (v2.9.0)**：
+  - 統一以 `https://webtalk.david888.com`（Cloudflare Worker）作為主站，停用 `workers.dev` 次要入口，並加固 `/api/webtalk/ai`（Origin 白名單、訊息/工具與 500 KB 驗證、模型鎖定、限流與上游 timeout）；GitHub Actions 部署前強制執行 `pnpm check` 與 `pnpm test`。
+  - 修復免費模式 `Save and test` 路由錯誤與非 Groq 空金鑰外洩問題；強化 WebMCP 只自動執行 `readOnlyHint === true` 工具，並將不可信任網頁內容移出 `system` prompt；修復 `Markdown.tsx` / `Link.tsx` 安全與排版瑕疵。
+  - 重構 `SummaryPanel.tsx` 共用 `ApiSettingsForm`、移除 `alert()` / UI Emoji / 死碼與重複入口 `history-page/`、壓縮 `logo.png` 至 74 KB、移除 5 個未引用套件；強化 `Setup`、`Options`、`History`（新增搜尋與單筆刪除）的一致性與無障礙支援。
+  - 修正撤回時間驗證、歷史同步復活撤回訊息、Service Worker 通知持久化與 `beforeunload` 閉包過期；收緊 `web_accessible_resources`（移除 `history.html`/`options.html` 暴露），未新增 Chrome 權限。
 - 🧩 **修正擴充套件建置缺少 `logo.png` 與字型資源 (v2.8.16)**：於 `wxt.config.ts` 明確指定 `publicDir` 為 `src/public`，修正升級 WXT 0.20 後 `output/chrome-mv3/` 與打包 ZIP 遺漏 `logo.png`、`fonts/*.woff2` 及 `libs/` 導致 Chrome Web Store 上傳失敗的問題；未新增 Chrome 權限。
 - 🔐 **相依套件與安全警報修補 (v2.8.15)**：修補 Dependabot 安全警報 #192（`minimatch` CVE-2026-118764）與 `glob`、`ws`、`cross-spawn` 已知漏洞（`pnpm audit` 零漏洞）；同步升級 `react-markdown` 至 10.1.0、`lucide-react` 至 0.548.0、`@radix-ui/react-presence`、`postcss` 與 `husky`，並清理過時 PR。未新增 Chrome 權限。
 - 🔐 **建置相依套件安全更新 (v2.8.14)**：Vite 升級至 6.4.6，node-forge 升級至 1.4.4，修補 CVE-2026-118662 與 CVE-2026-125332 至 CVE-2026-125335。node-forge 安全覆寫只涵蓋 1.4.3 以下版本；未新增 Chrome 權限。
@@ -146,7 +151,7 @@ WebTalk Embed 有純聊天 `webtalk-chat.js` 與含 AI 摘要／對話的 `webta
 
 ### 從瀏覽器擴充商店安裝
 
-https://chromewebstore.google.com/detail/webtalk/hhhdloelamldfadfobnhdhpfmbbdppdb
+https://chromewebstore.google.com/detail/webtalk-333-chat-and-summ/hhhdloelamldfadfobnhdhpfmbbdppdb
 
 ### 手動安裝
 
@@ -204,7 +209,7 @@ pnpm build
 
 - **房間如何形成**：內容腳本會把 `location.host` 轉十六進位作為房號（`src/domain/impls/ChatRoom.ts`），同一個網域的使用者都連到同一房間。
 - **即時傳輸**：Website 與 Extension 的公開訊息都走 WebRTC DataChannel；不再使用 Vercel WebSocket relay。
-- **歷史同步**：每個節點本地保留完整訊息；新 peer 加入時，舊 peer 依最後訊息時間批次推送近 `SYNC_HISTORY_MAX_DAYS`（預設 3 天）的紀錄，避免漏掉談話（`src/domain/ChatRoom.ts:332-470`）。
+- **歷史同步**：每個節點本地保留完整訊息；新 peer 加入時，舊 peer 依最後訊息時間批次推送近 `SYNC_HISTORY_MAX_DAYS`（預設 3 天）的紀錄，避免漏掉談話（`src/domain/ChatRoom.ts`）。
 - **本地儲存**：訊息歷史使用 IndexedDB；一般使用者設定使用 `chrome.storage.sync` 同步，頭像、不同網站頭像及 BYOK API 設定使用 `chrome.storage.local` 保存。API 金鑰只留在目前裝置，不會透過 Chrome Sync 複製到其他裝置。
 
 ---
@@ -217,7 +222,7 @@ pnpm build
 - **[shadcn/ui](https://ui.shadcn.com/)** – 美觀又彈性的 UI 元件庫，無需安裝即可自訂樣式。
 - **[wxt](https://wxt.dev/)** – 極佳的瀏覽器擴充套件開發框架。
 - **[Artico](https://github.com/matallui/artico)** – 建立自定 WebRTC 解決方案的利器。
-- **[ugly-avatar](https://github.com/txstc55/ugly-avatar)** – 為用戶產生可愛又獨特的隨機頭像。
+- **[@dicebear](https://www.dicebear.com/)** – 為用戶產生可愛又獨特的隨機頭像。
 
 ---
 
@@ -245,7 +250,7 @@ This fork, hosted at [`tbdavid2019/chrome-webtalk`](https://github.com/tbdavid20
 
 ### From Store
 
-https://chromewebstore.google.com/detail/webtalk/hhhdloelamldfadfobnhdhpfmbbdppdb
+https://chromewebstore.google.com/detail/webtalk-333-chat-and-summ/hhhdloelamldfadfobnhdhpfmbbdppdb
 
 ### Manual Installation
 
@@ -275,7 +280,7 @@ Built upon amazing open-source tools:
 - **[shadcn/ui](https://ui.shadcn.com/)** – UI library that enables beautiful, customizable components
 - **[wxt](https://wxt.dev/)** – Best framework for browser extension development
 - **[Artico](https://github.com/matallui/artico)** – WebRTC library suite for building P2P apps
-- **[ugly-avatar](https://github.com/txstc55/ugly-avatar)** – Fun random avatar generator
+- **[@dicebear](https://www.dicebear.com/)** – Avatar generator library.
 
 ---
 

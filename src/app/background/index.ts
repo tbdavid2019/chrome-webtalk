@@ -1,97 +1,168 @@
 import { EVENT } from '@/constants/event'
 import { messenger } from '@/messenger'
-import { browser, type Browser } from 'wxt/browser'
+import { browser } from 'wxt/browser'
 import { defineBackground } from 'wxt/utils/define-background'
+
+interface StoredNotificationTab {
+  id?: number
+  url?: string
+  windowId?: number
+}
+
+const SESSION_NOTIFICATION_KEY = 'webtalkNotificationTabs'
+const memoryNotificationTabs = new Map<string, StoredNotificationTab>()
+
+const getOrigin = (rawUrl?: string): string | null => {
+  if (!rawUrl) return null
+  try {
+    return new URL(rawUrl).origin
+  } catch {
+    return null
+  }
+}
+
+const isSafeHttpUrl = (rawUrl?: string): rawUrl is string => {
+  if (!rawUrl) return false
+  try {
+    const parsed = new URL(rawUrl)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+const saveNotificationTab = async (id: string, tab: StoredNotificationTab) => {
+  memoryNotificationTabs.set(id, tab)
+  try {
+    const existing =
+      ((await browser.storage.session?.get(SESSION_NOTIFICATION_KEY))?.[SESSION_NOTIFICATION_KEY] as Record<
+        string,
+        StoredNotificationTab
+      >) ?? {}
+    existing[id] = tab
+    const entries = Object.entries(existing).slice(-50)
+    await browser.storage.session?.set({ [SESSION_NOTIFICATION_KEY]: Object.fromEntries(entries) })
+  } catch {
+    // Fallback to in-memory map if session storage is unavailable.
+  }
+}
+
+const popNotificationTab = async (id: string): Promise<StoredNotificationTab | undefined> => {
+  const cached = memoryNotificationTabs.get(id)
+  memoryNotificationTabs.delete(id)
+  try {
+    const existing =
+      ((await browser.storage.session?.get(SESSION_NOTIFICATION_KEY))?.[SESSION_NOTIFICATION_KEY] as Record<
+        string,
+        StoredNotificationTab
+      >) ?? {}
+    const tab = cached ?? existing[id]
+    if (id in existing) {
+      delete existing[id]
+      await browser.storage.session?.set({ [SESSION_NOTIFICATION_KEY]: existing })
+    }
+    return tab
+  } catch {
+    return cached
+  }
+}
+
+const focusNotificationTab = async (id: string) => {
+  const fromTab = await popNotificationTab(id)
+  if (!fromTab) return
+  if (fromTab.id != null) {
+    try {
+      const tab = await browser.tabs.get(fromTab.id)
+      await browser.tabs.update(tab.id!, { active: true, highlighted: true })
+      if (tab.windowId != null) {
+        await browser.windows.update(tab.windowId, { focused: true })
+      }
+      return
+    } catch {
+      // Tab may have been closed; fall through to open URL if safe.
+    }
+  }
+  if (isSafeHttpUrl(fromTab.url)) {
+    await browser.tabs.create({ url: fromTab.url }).catch(() => undefined)
+  }
+}
 
 export default defineBackground({
   type: 'module',
   main() {
     browser.action.onClicked.addListener(async () => {
-      // 點擊擴充圖示時切換漂浮按鈕顯示狀態
-      const tabs = await browser.tabs.query({ active: true, currentWindow: true })
-      if (tabs[0]?.id) {
-        browser.tabs.sendMessage(tabs[0].id, { action: 'toggleButtonsHidden' })
+      try {
+        const tabs = await browser.tabs.query({ active: true, currentWindow: true })
+        if (tabs[0]?.id != null) {
+          await browser.tabs.sendMessage(tabs[0].id, { action: 'toggleButtonsHidden' }).catch(() => undefined)
+        }
+      } catch {
+        // Ignore restricted tabs (chrome://, Web Store, etc.).
       }
     })
 
-    const historyNotificationTabs = new Map<string, { id?: number; url?: string; windowId?: number }>()
     messenger.onMessage(EVENT.OPTIONS_PAGE_OPEN, () => {
-      browser.runtime.openOptionsPage()
+      browser.runtime.openOptionsPage().catch(() => undefined)
     })
 
     messenger.onMessage(EVENT.NOTIFICATION_PUSH, async ({ data: message, sender }) => {
-      // Check if there is an active tab on the same site
-      const tabs = await browser.tabs.query({ active: true })
-      const hasActiveSomeSiteTab = tabs.some((tab) => {
-        return new URL(tab.url!).origin === new URL(sender.tab!.url!).origin
+      const senderUrl = sender.tab?.url
+      const senderOrigin = getOrigin(senderUrl)
+      if (!senderOrigin || !message?.id) return
+
+      const tabs = await browser.tabs.query({ active: true }).catch(() => [])
+      const hasActiveSameSiteTab = tabs.some((tab) => getOrigin(tab.url) === senderOrigin)
+      if (hasActiveSameSiteTab) return
+
+      await browser.notifications
+        .create(String(message.id), {
+          type: 'basic',
+          iconUrl: typeof message.userAvatar === 'string' && message.userAvatar ? message.userAvatar : 'logo.png',
+          title: typeof message.username === 'string' ? message.username.slice(0, 80) : 'WebTalk 333',
+          message: typeof message.body === 'string' ? message.body.slice(0, 500) : '',
+          contextMessage: senderOrigin
+        })
+        .catch(() => undefined)
+
+      await saveNotificationTab(String(message.id), {
+        id: sender.tab?.id,
+        url: senderUrl,
+        windowId: sender.tab?.windowId
       })
-
-      console.log('sender', sender)
-
-      if (hasActiveSomeSiteTab) return
-
-      browser.notifications.create(message.id, {
-        type: 'basic',
-        iconUrl: message.userAvatar,
-        title: message.username,
-        message: message.body,
-        contextMessage: sender.tab!.url!
-      })
-      historyNotificationTabs.set(message.id, sender.tab!)
     })
+
     messenger.onMessage(EVENT.NOTIFICATION_CLEAR, async ({ data: id }) => {
-      browser.notifications.clear(id)
+      await popNotificationTab(String(id))
+      await browser.notifications.clear(String(id)).catch(() => undefined)
     })
 
-    browser.notifications.onButtonClicked.addListener(async (id) => {
-      const fromTab = historyNotificationTabs.get(id)
-      if (fromTab?.id) {
-        try {
-          const tab = await browser.tabs.get(fromTab.id)
-          browser.tabs.update(tab.id, { active: true, highlighted: true })
-          browser.windows.update(tab.windowId!, { focused: true })
-        } catch {
-          browser.tabs.create({ url: fromTab.url })
-        }
-      }
+    browser.notifications.onClicked.addListener((id) => {
+      void focusNotificationTab(id)
     })
 
-    browser.notifications.onClicked.addListener(async (id) => {
-      const fromTab = historyNotificationTabs.get(id)
-      if (fromTab?.id) {
-        try {
-          const tab = await browser.tabs.get(fromTab.id)
-          browser.tabs.update(tab.id, { active: true })
-        } catch {
-          browser.tabs.create({ url: fromTab.url })
-        }
-      }
+    browser.notifications.onButtonClicked.addListener((id) => {
+      void focusNotificationTab(id)
     })
 
-    // ✅ 取代舊的 browser.runtime.onMessage.addListener
-    // browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    //   if (message.action === 'getPageContent') {
-    //     if (sender.tab?.id) {
-    //       browser.tabs.sendMessage(sender.tab.id, { action: 'getPageContent' }).then(sendResponse)
-    //       return true // 必須加這個，否則 response 會無效
-    //     }
-    //   }
-    // })
+    browser.notifications.onClosed.addListener((id) => {
+      void popNotificationTab(id)
+    })
+
     browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
-      if (typeof message === 'object' && message !== null && 'action' in message) {
-        const typedMessage = message as { action: string }
-
-        if (typedMessage.action === 'getPageContent') {
-          if (sender.tab?.id) {
-            browser.tabs.sendMessage(sender.tab.id, { action: 'getPageContent' }).then(sendResponse)
-            return true // 必須加這個，否則 response 會無效
-          }
-        }
+      if (
+        typeof message === 'object' &&
+        message !== null &&
+        'action' in message &&
+        (message as { action: string }).action === 'getPageContent' &&
+        sender.tab?.id != null
+      ) {
+        browser.tabs
+          .sendMessage(sender.tab.id, { action: 'getPageContent' })
+          .then(sendResponse)
+          .catch(() => sendResponse(null))
+        return true
       }
-    })
-
-    browser.notifications.onClosed.addListener(async (id) => {
-      historyNotificationTabs.delete(id)
+      return false
     })
   }
 })

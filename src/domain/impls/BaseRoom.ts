@@ -39,7 +39,11 @@ export class BaseRoom<M> extends EventHub {
     const recipientIds = id ? (Array.isArray(id) ? id : [id]) : []
 
     if (recipientIds.length === 0) {
-      this.room.send(serializedMessage)
+      try {
+        this.room.send(serializedMessage)
+      } catch (error) {
+        this.emit('error', new Error(`Failed to send message: ${error}`))
+      }
       return
     }
 
@@ -120,16 +124,23 @@ export class BaseRoom<M> extends EventHub {
   }
 
   onMessage(callback: (message: M) => void) {
+    const handleRaw = (raw: string) => {
+      try {
+        callback(JSONR.parse(raw) as M)
+      } catch (error) {
+        this.emit('error', new Error(`Failed to parse incoming message: ${error}`))
+      }
+    }
     if (!this.room) {
       this.once('action', () => {
         if (!this.room) {
           this.emit('error', new Error('Room not joined'))
         } else {
-          this.room.on('message', (message) => callback(JSONR.parse(message) as M))
+          this.room.on('message', handleRaw)
         }
       })
     } else {
-      this.room.on('message', (message) => callback(JSONR.parse(message) as M))
+      this.room.on('message', handleRaw)
     }
     return this
   }

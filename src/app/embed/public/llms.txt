@@ -4,16 +4,16 @@
 
 ## 核心服務與頁面 (Core Pages & Services)
 
-- [WebTalk 333 繁體中文接入指南](https://webtalk-nine.vercel.app/): 網站站長指南與 Embed 靜態體驗入口。
-- [WebTalk 333 English Integration Guide](https://webtalk-nine.vercel.app/en.html): English documentation for website integration.
-- [WebTalk Embed 完整版 SDK](https://webtalk-nine.vercel.app/webtalk.js): 包含 P2P 即時聊天、AI 網頁內容摘要與互動對話功能的單一 JS SDK。
-- [WebTalk Embed 純聊天版 SDK](https://webtalk-nine.vercel.app/webtalk-chat.js): 僅包含 WebRTC P2P 聊天功能的極簡 JS SDK（不含 AI proxy 請求）。
+- [WebTalk 333 繁體中文接入指南](https://webtalk.david888.com/): 網站站長指南與 Embed 靜態體驗入口。
+- [WebTalk 333 English Integration Guide](https://webtalk.david888.com/en.html): English documentation for website integration.
+- [WebTalk Embed 完整版 SDK](https://webtalk.david888.com/webtalk.js): 包含 P2P 即時聊天、AI 網頁內容摘要與互動對話功能的單一 JS SDK。
+- [WebTalk Embed 純聊天版 SDK](https://webtalk.david888.com/webtalk-chat.js): 僅包含 WebRTC P2P 聊天功能的極簡 JS SDK（不含 AI proxy 請求）。
 
 ## AI Agent & API Discovery
 
-- [WebTalk AI Proxy Endpoint](https://webtalk-nine.vercel.app/api/webtalk/ai): 支援 text 與 vision 路由之 OpenAI 相容 LLM Proxy API。
+- [WebTalk AI Proxy Endpoint](https://webtalk.david888.com/api/webtalk/ai): 支援 text 與 vision 路由之 OpenAI 相容 LLM Proxy API。
 - [Chrome Web Store 擴充功能](https://chromewebstore.google.com/detail/webtalk-333-chat-and-summ/hhhdloelamldfadfobnhdhpfmbbdppdb): WebTalk 333 官方 Chrome Extension 下載點。
-- [OpenAPI Specification](https://webtalk-nine.vercel.app/llms-full.txt#api-specifications): WebTalk API 與數據結構說明。
+- [OpenAPI Specification](https://webtalk.david888.com/llms-full.txt#api-specifications): WebTalk API 與數據結構說明。
 
 ## 研發團隊與維護資訊 (Development & Maintenance)
 
@@ -24,4 +24,4 @@
 
 ## Optional
 
-- [LLMs Full Documentation](https://webtalk-nine.vercel.app/llms-full.txt): 完整網站結構、Embed SDK 參數與 API 擴展說明文件
+- [LLMs Full Documentation](https://webtalk.david888.com/llms-full.txt): 完整網站結構、Embed SDK 參數與 API 擴展說明文件

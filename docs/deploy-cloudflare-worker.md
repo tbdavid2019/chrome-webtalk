@@ -1,50 +1,37 @@
-# Cloudflare Worker 預覽部署指南
+# Cloudflare Worker 部署指南
 
-Cloudflare Worker 預覽用獨立的 workers.dev 網域提供 Embed 靜態檔與站長指南。預覽 Worker 的 AI API route 會轉送到正式 Vercel API，正式 Vercel 網域與設定維持不變。
+Cloudflare Worker 提供正式網域 **`https://webtalk.david888.com`** 的 Embed 靜態檔、站長指南與 `/api/webtalk/ai` LLM 代理服務。
 
-## 自動部署 (GitHub Actions CI/CD)
+## 自動部署（GitHub Actions CI/CD）
 
-專案已配置 GitHub Actions 自動部屬工作流程（`.github/workflows/deploy-worker.yml`）。每次推送程式碼至 `main` 分支時，GitHub Actions 會自動執行 `pnpm run deploy:worker:preview`，完成 Embed 靜態資源建置並透過 Wrangler 自動部署到 Cloudflare Worker。
+專案已配置 `.github/workflows/deploy-worker.yml`。每次推送至 `main` 分支時，會依序執行：
+1. `pnpm install --frozen-lockfile --ignore-scripts`
+2. `pnpm wxt prepare`
+3. `pnpm check`（TypeScript 型別檢查）
+4. `pnpm test`（單元測試）
+5. `pnpm run deploy:worker:preview`（建置 Embed 並部署 Worker）
 
-### 必要的 GitHub Actions Secrets
-- `CLOUDFLARE_API_TOKEN`：Cloudflare API 權限 Token（具備 Cloudflare Workers 編輯權限）。
-- `CLOUDFLARE_ACCOUNT_ID`：Cloudflare Account ID（`379570860738dd1757ba7f67ef2bdffe`）。
+### 必要的 Secrets
+- `CLOUDFLARE_API_TOKEN`：Cloudflare API Token（具備 Workers 編輯權限）。
+- `CLOUDFLARE_ACCOUNT_ID`：Cloudflare Account ID。
+- Worker Secret：`LLM_API_KEY`（透過 `wrangler secret put LLM_API_KEY` 設定；未設定時 `/api/webtalk/ai` 會直接回傳 `503 AI_NOT_CONFIGURED`）。
+- 選用 Worker 環境變數：`WEBTALK_ALLOWED_ORIGINS`（逗號分隔白名單）、`LLM_MODEL`、`LLM_BASE_URL`、`LLM_VISION_MODEL`、`LLM_VISION_BASE_URL`。
 
 ## 本機手動部署
 
-本機需先使用 Wrangler 登入 Cloudflare：
-
 ```bash
 pnpm exec wrangler login
-```
-
-建置並部署：
-
-```bash
 pnpm deploy:worker:preview
 ```
 
-Wrangler 會顯示部署網址，並已綁定正式自訂網域：
+> 為保留既有 Secrets 與自訂網域綁定，`wrangler.jsonc` 中的 Worker 名稱維持 `webtalk-embed-preview`，並已設定 `"workers_dev": false` 避免次要公開端點暴露。
 
-```text
-https://webtalk.david888.com
-https://webtalk-embed-preview.<workers.dev-subdomain>.workers.dev
-```
-
-目前 Wrangler 設定使用 Cloudflare 帳號 DAVID江江江，並將腳本發布到 custom domain 與 workers.dev。此部署不會修改現有 Vercel deployment。
-
-## 測試路徑
+## 路徑說明
 
 | 路徑 | 用途 |
 | --- | --- |
-| / | 繁體中文站長指南 |
-| /en.html | English integration guide |
-| /webtalk.js | 聊天與 AI Embed |
-| /webtalk-chat.js | 純聊天 Embed |
-| /api/webtalk/ai | 轉送至 https://webtalk-nine.vercel.app/api/webtalk/ai |
-
-指南會依目前請求的 workers.dev 網域產生 Embed 程式碼。AI API 的 CORS 與 LLM 設定仍由 Vercel 環境變數管理。
-
-## 即時通訊
-
-Cloudflare Worker 只提供靜態檔案與 AI API 轉送。Embed 仍連到 Artico signaling 服務交換 WebRTC 連線資訊；聊天訊息仍直接透過瀏覽器間的 WebRTC DataChannel 傳送。這個預覽不建立 WebSocket relay，也不改動 signaling 或聊天室協定。
+| `/` | 繁體中文站長指南 |
+| `/en.html` | English integration guide |
+| `/webtalk.js` | 聊天與 AI Embed |
+| `/webtalk-chat.js` | 純聊天 Embed |
+| `/api/webtalk/ai` | 受 Origin 白名單、大小上限、模型鎖定與限流保護的 AI API 代理 |

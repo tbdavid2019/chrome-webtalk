@@ -114,12 +114,31 @@ export const getWebMcpTools = async (): Promise<WebMcpToolRegistry> => {
   }
 }
 
-export const executeWebMcpTool = async (handle: WebMcpToolHandle, argumentsValue: unknown): Promise<unknown> => {
+export const executeWebMcpTool = async (
+  handle: WebMcpToolHandle,
+  argumentsValue: unknown,
+  signal?: AbortSignal
+): Promise<unknown> => {
   const modelContext = getModelContext()
   if (!modelContext) throw new Error('WebMCP is not available in this browser')
 
-  // Chrome's current imperative API accepts a JSON string.
-  return modelContext.executeTool(handle.tool, JSON.stringify(argumentsValue ?? {}))
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(new Error('WebMCP tool timed out')), 15_000)
+  const onExternalAbort = () => controller.abort(signal?.reason)
+  if (signal) {
+    if (signal.aborted) controller.abort(signal.reason)
+    else signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+
+  try {
+    // Chrome's current imperative API accepts a JSON string.
+    return await modelContext.executeTool(handle.tool, JSON.stringify(argumentsValue ?? {}), {
+      signal: controller.signal
+    })
+  } finally {
+    clearTimeout(timeout)
+    signal?.removeEventListener('abort', onExternalAbort)
+  }
 }
 
 export const serializeWebMcpResult = (result: unknown, maxLength = 20000): string => {

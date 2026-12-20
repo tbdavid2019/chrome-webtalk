@@ -1,27 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useSummarize } from '@/hooks/useSummarize'
-import html2canvas from 'html2canvas'
 import { getPlatform } from '@/platform'
-import {
-  loadApiProviderSettings,
-  loadApiSettings,
-  saveApiSettings as persistApiSettings
-} from '@/utils/apiSettingsStorage'
-import { testAiConnection } from '@/utils/aiClient'
-import { API_PROVIDERS, getApiProvider, type ApiProvider } from '@/utils/apiProviders'
-import { fetchApiModels, type ApiModelOption } from '@/utils/apiModels'
+import { loadApiSettings } from '@/utils/apiSettingsStorage'
+import { type ApiProvider } from '@/utils/apiProviders'
 import type { MobilePlacement } from '@/app/embed/options'
 import { resolveEmbedPanelStyle } from '@/app/content/views/AppMain/panelStyle'
-import { Input } from '@/components/ui/Input'
-import { Label } from '@/components/ui/Label'
-import { Textarea } from '@/components/ui/Textarea'
 import { Markdown } from '@/components/Markdown'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { nanoid } from 'nanoid'
 import { ChatMessage, SummaryHistoryEntry, HISTORY_STORAGE_KEY, HISTORY_LIMIT } from '@/types/summaryHistory'
 import { useRemeshDomain, useRemeshQuery, useRemeshSend } from 'remesh-react'
 import AppStatusDomain from '@/domain/AppStatus'
+import { ToastImpl } from '@/domain/impls/Toast'
 import {
+  AlertCircleIcon,
   SettingsIcon,
   XIcon,
   CornerDownLeftIcon,
@@ -29,6 +21,7 @@ import {
   ChevronDown,
   CopyIcon,
   FileTextIcon,
+  HistoryIcon,
   RefreshCwIcon,
   Trash2Icon
 } from 'lucide-react'
@@ -46,6 +39,7 @@ import ImageButton from '@/app/content/components/ImageButton'
 import PanelModeSwitch from '@/app/content/components/PanelModeSwitch'
 import MessageInput from '@/app/content/components/MessageInput'
 import WebMcpToolsPanel from '@/components/WebMcpToolsPanel'
+import ApiSettingsForm from '@/app/options/components/ApiSettingsForm'
 
 type SummaryPanelProps = {
   onClose: () => void
@@ -57,149 +51,134 @@ type SummaryPanelProps = {
 
 type Lang = 'zh_TW' | 'zh_CN' | 'en'
 
-type ChatImageAttachment = {
+interface ChatImageAttachment {
   id: string
   name: string
   dataUrl: string
 }
 
-const detectBrowserLang = (): Lang => {
-  const lang = navigator.language
-  if (lang.startsWith('zh-TW')) return 'zh_TW'
-  if (lang.startsWith('zh')) return 'zh_CN'
-  if (lang.startsWith('en')) return 'en'
-  return 'en'
-}
-
-const LANG_MAP: Record<Lang, Record<string, string>> = {
+const SUMMARY_TEXT: Record<
+  Lang,
+  {
+    title: string
+    chatTab: string
+    aiTab: string
+    summarySectionTitle: string
+    subtitle: string
+    noContent: string
+    summarize: string
+    loading: string
+    retry: string
+    copy: string
+    copied: string
+    copyFail: string
+    markdown: string
+    clear: string
+    clearConfirm: string
+    history: string
+    settings: string
+    close: string
+    noText: string
+    pageFail: string
+    needApiKey: string
+    suggestedTitle: string
+    suggestionsLoading: string
+    chatPlaceholder: string
+    send: string
+    thinking: string
+    imageReadFailed: string
+    imagePreviewTitle: string
+  }
+> = {
   zh_TW: {
-    title: 'AI 空間',
-    panelSubtitle: '智慧摘要與對談',
+    title: 'WebTalk AI',
     chatTab: '聊天',
     aiTab: 'AI',
-    summarySectionTitle: '摘要',
-    summarySectionHint: '幫你抓重點',
-    chatSectionTitle: '追問與對話',
-    chatSectionHint: '延伸追問',
-    summarize: '濃縮',
-    speaking: '朗讀',
-    copy: '複製',
-    image: '匯出圖片',
-    markdown: 'markdown',
-    retry: '重新摘要',
-    loading: '摘要中...',
+    summarySectionTitle: '網頁摘要',
+    subtitle: '整理本頁重點並支援追問對話',
     noContent: '點擊下方按鈕以濃縮並分析此網頁重點。',
-    copied: '✅ 已複製到剪貼簿',
-    copyFail: '❌ 複製失敗',
-    exportFail: '❌ 匯出區塊未找到',
-    pageFail: '❗ 無法取得頁面內容',
-    noText: '⚠️ 沒有取得頁面文字，無法進行摘要',
-    close: '✕',
-    chatTitle: '繼續追問',
-    chatPlaceholder: '就這個頁面提問...',
-    chatSend: '送出',
-    you: '你',
-    chatEmpty: '目前沒有對話紀錄',
-    chatNeedSummary: '請先產生網頁摘要',
-    chatThinking: 'AI 思考中...',
-    chatError: '⚠️ 無法取得回覆，請稍後再試',
-    clear: '清除',
-    history: '歷史',
-    suggestedQuestions: '推薦問題',
-    suggestionsLoading: 'AI 正在觀察這個頁面...',
-    suggestionsDescription: '',
-    imageAttached: '已附加圖片',
-    removeImage: '移除圖片',
-    removeAllImages: '移除全部',
-    imageReadFailed: '❌ 圖片處理失敗，請稍後再試',
-    visionModelHint: '附圖後將改用支援 vision 的模型處理。',
-    imagePreviewTitle: '圖片預覽'
+    summarize: '產生摘要',
+    loading: '產生中…',
+    retry: '重新產生',
+    copy: '複製摘要',
+    copied: '已複製摘要',
+    copyFail: '複製失敗，請重試',
+    markdown: '匯出 Markdown',
+    clear: '清除紀錄',
+    clearConfirm: '確定要清除目前的摘要與追問紀錄嗎？',
+    history: '歷史紀錄',
+    settings: 'AI 設定',
+    close: '關閉 AI 面板',
+    noText: '找不到可供摘要的網頁文字內容。',
+    pageFail: '無法讀取目前網頁內容，請重新整理後再試。',
+    needApiKey: '請先設定此供應商的 API Key（僅 Groq 支援免費體驗額度）。',
+    suggestedTitle: '推薦問題',
+    suggestionsLoading: '正在依本頁內容產生推薦問題…',
+    chatPlaceholder: '針對這個網頁或摘要繼續提問…',
+    send: '送出',
+    thinking: '思考中…',
+    imageReadFailed: '圖片處理失敗，請換一張圖片再試。',
+    imagePreviewTitle: '待傳送圖片'
   },
   zh_CN: {
-    title: 'AI 空间',
-    panelSubtitle: '智能摘要與對談',
+    title: 'WebTalk AI',
     chatTab: '聊天',
     aiTab: 'AI',
-    summarySectionTitle: '摘要',
-    summarySectionHint: '轻鬆掌握重點',
-    chatSectionTitle: '追问與对话',
-    chatSectionHint: '继续追问',
-    summarize: '浓缩',
-    speaking: '朗读',
-    copy: '复制',
-    image: '导出图片',
-    markdown: 'markdown',
-    retry: '重新摘要',
-    loading: '摘要中...',
-    noContent: '点击下方按钮以浓缩並分析此网页重点。',
-    copied: '✅ 已复制到剪贴板',
-    copyFail: '❌ 复制失败',
-    exportFail: '❌ 导出区域未找到',
-    pageFail: '❗ 无法获取页面内容',
-    noText: '⚠️ 没有获取页面文字，无法进行摘要',
-    close: '✕',
-    chatTitle: '继续追问',
-    chatPlaceholder: '就这个页面发问...',
-    chatSend: '发送',
-    you: '你',
-    chatEmpty: '目前没有对话记录',
-    chatNeedSummary: '请先生成网页摘要',
-    chatThinking: 'AI 思考中...',
-    chatError: '⚠️ 暂时无法回应，请稍后再试',
-    clear: '清除',
-    history: '历史',
-    suggestedQuestions: '推荐问题',
-    suggestionsLoading: 'AI 正在观察这个页面...',
-    suggestionsDescription: '',
-    imageAttached: '已附加图片',
-    removeImage: '移除图片',
-    removeAllImages: '移除全部',
-    imageReadFailed: '❌ 图片处理失败，请稍后再试',
-    visionModelHint: '附图后会改用支持 vision 的模型处理。',
-    imagePreviewTitle: '图片预览'
+    summarySectionTitle: '网页摘要',
+    subtitle: '整理本页重点并支持追问对话',
+    noContent: '点击下方按钮以浓缩并分析此网页重点。',
+    summarize: '生成摘要',
+    loading: '生成中…',
+    retry: '重新生成',
+    copy: '复制摘要',
+    copied: '已复制摘要',
+    copyFail: '复制失败，请重试',
+    markdown: '导出 Markdown',
+    clear: '清除记录',
+    clearConfirm: '确定要清除当前的摘要与追问记录吗？',
+    history: '历史记录',
+    settings: 'AI 设置',
+    close: '关闭 AI 面板',
+    noText: '找不到可供摘要的网页文字内容。',
+    pageFail: '无法读取当前网页内容，请刷新后再试。',
+    needApiKey: '请先设置此供应商的 API Key（仅 Groq 支持免费体验额度）。',
+    suggestedTitle: '推荐问题',
+    suggestionsLoading: '正在根据本页内容生成推荐问题…',
+    chatPlaceholder: '针对这个网页或摘要继续提问…',
+    send: '发送',
+    thinking: '思考中…',
+    imageReadFailed: '图片处理失败，请换一张图片再试。',
+    imagePreviewTitle: '待发送图片'
   },
   en: {
-    title: 'AI Workspace',
-    panelSubtitle: 'Summaries & Chat',
+    title: 'WebTalk AI',
     chatTab: 'Chat',
     aiTab: 'AI',
-    summarySectionTitle: 'Summary',
-    summarySectionHint: 'Capture key ideas',
-    chatSectionTitle: 'Discuss & Ask',
-    chatSectionHint: 'Follow-up questions',
-    summarize: 'Condense',
-    speaking: 'Speak',
-    copy: 'Copy',
-    image: 'Export Image',
-    markdown: 'Markdown',
-    retry: 'Retry',
-    loading: 'Summarizing...',
-    noContent: 'Click the button below to condense this page.',
-    copied: '✅ Copied to clipboard',
-    copyFail: '❌ Copy failed',
-    exportFail: '❌ Export target not found',
-    pageFail: '❗ Failed to get page content',
-    noText: '⚠️ No page content found',
-    close: '✕',
-    chatTitle: 'Follow-up Chat',
-    chatPlaceholder: 'Ask something about this page...',
-    chatSend: 'Send',
-    you: 'You',
-    chatEmpty: 'No conversations yet',
-    chatNeedSummary: 'Generate a summary first',
-    chatThinking: 'AI is typing...',
-    chatError: '⚠️ Unable to fetch a reply, please try again',
+    summarySectionTitle: 'Page summary',
+    subtitle: 'Key points and follow-up Q&A',
+    noContent: 'Click below to summarize and analyze this page.',
+    summarize: 'Summarize',
+    loading: 'Summarizing…',
+    retry: 'Regenerate',
+    copy: 'Copy summary',
+    copied: 'Summary copied',
+    copyFail: 'Copy failed',
+    markdown: 'Export Markdown',
     clear: 'Clear',
+    clearConfirm: 'Clear the current summary and follow-up conversation?',
     history: 'History',
-    suggestedQuestions: 'Recommended Questions',
-    suggestionsLoading: 'AI is scanning this page...',
-    suggestionsDescription: '',
-    imageAttached: 'Images attached',
-    removeImage: 'Remove',
-    removeAllImages: 'Remove all',
-    imageReadFailed: '❌ Failed to process the image',
-    visionModelHint: 'Image questions will use a vision-capable model.',
-    imagePreviewTitle: 'Image preview'
+    settings: 'AI settings',
+    close: 'Close AI panel',
+    noText: 'No readable text found on this page.',
+    pageFail: 'Unable to read this page. Try reloading.',
+    needApiKey: 'Please configure an API key for this provider (only Groq offers the free starter quota).',
+    suggestedTitle: 'Suggested prompts',
+    suggestionsLoading: 'Generating suggestions for this page…',
+    chatPlaceholder: 'Ask a follow-up question about this page…',
+    send: 'Send',
+    thinking: 'Thinking…',
+    imageReadFailed: 'Failed to process the image.',
+    imagePreviewTitle: 'Attached images'
   }
 }
 
@@ -211,28 +190,21 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
   onMouseDown
 }) => {
   const aiConfig = getPlatform().ai
-  const defaultApiKey = aiConfig.apiKey || ''
-  const defaultApiBaseURL = aiConfig.endpoint
-  const defaultModelName = aiConfig.model
+  const toast = ToastImpl.value
   const send = useRemeshSend()
   const appStatusDomain = useRemeshDomain(AppStatusDomain())
   const userInfoDomain = useRemeshDomain(UserInfoDomain())
   const userInfo = useRemeshQuery(userInfoDomain.query.UserInfoQuery())
-  const [language, setLanguage] = useState<Lang>(detectBrowserLang())
+
+  const [language, setLanguage] = useState<Lang>(() => resolveAppLocale(userInfo?.language))
   const { summarize, loading, summary, clearSummary, restoreSummary } = useSummarize()
   const [pageText, setPageText] = useState('')
-  const [apiKey, setApiKey] = useState(defaultApiKey)
+  const [apiKey, setApiKey] = useState(aiConfig.apiKey || '')
   const [apiProvider, setApiProvider] = useState<ApiProvider>('groq')
-  const [apiBaseURL, setApiBaseURL] = useState(defaultApiBaseURL)
-  const [apiModelName, setApiModelName] = useState(defaultModelName)
-  const [apiVisionModelName, setApiVisionModelName] = useState(aiConfig.visionModel)
-  const [availableModels, setAvailableModels] = useState<ApiModelOption[]>([])
-  const [modelsLoading, setModelsLoading] = useState(false)
-  const [providerLoading, setProviderLoading] = useState(false)
   const [showApiSettings, setShowApiSettings] = useState(false)
-  const [apiSettingsSaving, setApiSettingsSaving] = useState(false)
-  const [apiConnectionStatus, setApiConnectionStatus] = useState('')
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
+  const [chatError, setChatError] = useState<{ message: string; retryPrompt?: string } | null>(null)
+  const [summaryError, setSummaryError] = useState<string | null>(null)
   const [chatInput, setChatInput] = useState('')
   const [chatLoading, setChatLoading] = useState(false)
   const [chatImages, setChatImages] = useState<ChatImageAttachment[]>([])
@@ -240,30 +212,37 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
   const [suggestionsLoading, setSuggestionsLoading] = useState(false)
   const [suggestionsExpanded, setSuggestionsExpanded] = useState(() => !window.matchMedia('(max-width: 639px)').matches)
   const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 639px)').matches)
+
   const chatListRef = useRef<HTMLDivElement | null>(null)
   const chatInputIsComposingRef = useRef(false)
-  const prevMessagesCountRef = useRef(0)
+  const chatMessagesRef = useRef<ChatMessage[]>([])
+  const summarizeAbortRef = useRef<AbortController | null>(null)
+  const chatAbortRef = useRef<AbortController | null>(null)
   const pageMetaRef = useRef({
     url: typeof window === 'undefined' ? '' : window.location.href,
     title: typeof document === 'undefined' ? '' : document.title
   })
   const historyEntryRef = useRef<SummaryHistoryEntry | null>(null)
-  const text = LANG_MAP[language]
+
+  const text = SUMMARY_TEXT[language]
   const aiProxyEnabled = aiConfig.mode === 'proxy'
   const hasApiKey = aiProxyEnabled || Boolean(apiKey.trim()) || apiProvider === 'groq'
   const aiTopicSuggestionsEnabled = userInfo?.aiTopicSuggestionsEnabled !== false
   const embedPanelStyle = isEmbed ? resolveEmbedPanelStyle(isMobile, mobilePlacement) : undefined
   const pageHost = useMemo(() => {
     try {
-      return pageMetaRef.current.url ? new URL(pageMetaRef.current.url).hostname : ''
+      return pageMetaRef.current.url ? new URL(pageMetaRef.current.url).hostname.replace(/^www\./i, '') : ''
     } catch {
       return pageMetaRef.current.url
     }
   }, [])
 
   useEffect(() => {
-    const locale = resolveAppLocale(userInfo?.language)
-    setLanguage(locale)
+    chatMessagesRef.current = chatMessages
+  }, [chatMessages])
+
+  useEffect(() => {
+    setLanguage(resolveAppLocale(userInfo?.language))
   }, [userInfo?.language])
 
   useEffect(() => {
@@ -272,6 +251,44 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
     handleChange()
     mediaQuery.addEventListener('change', handleChange)
     return () => mediaQuery.removeEventListener('change', handleChange)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      summarizeAbortRef.current?.abort()
+      chatAbortRef.current?.abort()
+    }
+  }, [])
+
+  const reloadApiSettings = async () => {
+    if (aiProxyEnabled) return
+    try {
+      const settings = await loadApiSettings()
+      setApiProvider(settings.provider)
+      setApiKey(settings.apiKey)
+    } catch (error) {
+      console.error('[WebTalk] Failed to load API settings', error)
+    }
+  }
+
+  useEffect(() => {
+    void reloadApiSettings()
+  }, [aiProxyEnabled])
+
+  useEffect(() => {
+    let active = true
+    try {
+      const content = getPlatform().getPageContent()
+      if (active) {
+        if (content) setPageText(content)
+        else setSummaryError(text.pageFail)
+      }
+    } catch {
+      if (active) setSummaryError(text.pageFail)
+    }
+    return () => {
+      active = false
+    }
   }, [])
 
   const ensureHistoryEntry = (forceNew = false) => {
@@ -300,29 +317,25 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
         nextList = list.slice()
         nextList[existIndex] = entry
       }
-      if (nextList.length > HISTORY_LIMIT) {
-        nextList = nextList.slice(0, HISTORY_LIMIT)
-      }
+      if (nextList.length > HISTORY_LIMIT) nextList = nextList.slice(0, HISTORY_LIMIT)
       await getPlatform().storage.set('local', HISTORY_STORAGE_KEY, nextList)
     } catch (error) {
-      console.error('[WebTalk] ❌ 保存歷史記錄失敗', error)
+      console.error('[WebTalk] Failed to save summary history', error)
     }
   }
 
   const removeHistoryEntry = async (entryId?: string) => {
     if (!entryId) return
-
     try {
       const stored = await getPlatform().storage.get<SummaryHistoryEntry[]>('local', HISTORY_STORAGE_KEY)
       const list: SummaryHistoryEntry[] = Array.isArray(stored) ? stored : []
-
       await getPlatform().storage.set(
         'local',
         HISTORY_STORAGE_KEY,
         list.filter((item) => item.id !== entryId)
       )
     } catch (error) {
-      console.error('[WebTalk] ❌ 刪除歷史記錄失敗', error)
+      console.error('[WebTalk] Failed to delete summary history', error)
     }
   }
 
@@ -338,229 +351,33 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
     void persistHistoryEntry(entry)
   }
 
-  const handleOpenHistory = () => {
-    getPlatform().openHistory()
-  }
-
-  const handleClear = () => {
-    void removeHistoryEntry(historyEntryRef.current?.id)
-    clearSummary()
-    setChatMessages([])
-    setChatInput('')
-    setChatImages([])
-    historyEntryRef.current = null
-  }
-
-  const appendChatMessage = (message: ChatMessage) => {
-    setChatMessages((prev) => {
-      const next = [...prev, message]
-      updateHistoryEntry({ chatMessages: next })
-      return next
-    })
-  }
-
-  // 檢查是否已經設置了 API key
   useEffect(() => {
-    if (aiProxyEnabled) return
-
-    loadApiSettings()
-      .then((settings) => {
-        setApiProvider(settings.provider)
-        setApiKey(settings.apiKey)
-        setApiBaseURL(settings.apiBaseURL)
-        setApiModelName(settings.apiModelName)
-        setApiVisionModelName(settings.apiVisionModelName)
-      })
-      .catch((error) => {
-        console.error('[WebTalk] ❌ 獲取 API key 失敗', error)
-      })
-  }, [aiProxyEnabled])
-
-  const handleProviderChange = async (provider: ApiProvider) => {
-    setProviderLoading(true)
-    setApiProvider(provider)
-    setAvailableModels([])
-    setApiConnectionStatus('')
-    try {
-      const settings = await loadApiProviderSettings(provider)
-      setApiKey(settings.apiKey)
-      setApiBaseURL(settings.apiBaseURL)
-      setApiModelName(settings.apiModelName)
-      setApiVisionModelName(settings.apiVisionModelName)
-    } catch (error) {
-      console.error('[WebTalk] ❌ 無法載入供應商設定', error)
-      setApiKey('')
-      setApiBaseURL(getApiProvider(provider).baseURL)
-      setApiModelName('')
-      setApiVisionModelName('')
-      setApiConnectionStatus('無法載入此供應商的已保存設定。')
-    } finally {
-      setProviderLoading(false)
-    }
-  }
-
-  const handleFetchModels = async () => {
-    setModelsLoading(true)
-    setApiConnectionStatus('正在驗證 API Key 並取得模型…')
-    try {
-      const models = await fetchApiModels({
-        provider: apiProvider,
-        apiKey,
-        apiBaseURL,
-        apiModelName,
-        apiVisionModelName: apiVisionModelName || apiModelName
-      })
-      setAvailableModels(models)
-      setApiConnectionStatus(`已取得 ${models.length} 個模型。`)
-      if (!models.some((model) => model.id === apiModelName)) setApiModelName(models[0].id)
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error)
-      setAvailableModels([])
-      setApiConnectionStatus(`取得模型失敗：${detail}`)
-    } finally {
-      setModelsLoading(false)
-    }
-  }
-
-  const cancelApiSettings = async () => {
-    try {
-      const settings = await loadApiSettings()
-      setApiProvider(settings.provider)
-      setApiKey(settings.apiKey)
-      setApiBaseURL(settings.apiBaseURL)
-      setApiModelName(settings.apiModelName)
-      setApiVisionModelName(settings.apiVisionModelName)
-    } catch (error) {
-      console.error('[WebTalk] ❌ 重新載入 API 設定失敗', error)
-    }
-    setApiConnectionStatus('')
-    setAvailableModels([])
-    setShowApiSettings(false)
-  }
-
-  // 保存 API 設置
-  const saveApiSettings = async () => {
-    const trimmedApiKey = apiKey.trim()
-    const trimmedBaseURL = apiBaseURL.trim()
-    const trimmedModelName = apiModelName.trim()
-    if ((!trimmedApiKey && apiProvider !== 'groq') || !trimmedBaseURL || !trimmedModelName) {
-      setApiConnectionStatus('請填寫 API Key、Base URL 和模型名稱。')
-      return
-    }
-
-    const settings = {
-      provider: apiProvider,
-      apiKey: trimmedApiKey,
-      apiBaseURL: trimmedBaseURL,
-      apiModelName: trimmedModelName,
-      apiVisionModelName: apiVisionModelName.trim() || trimmedModelName
-    }
-    setApiSettingsSaving(true)
-    setApiConnectionStatus('')
-    try {
-      await persistApiSettings(settings)
-      setApiKey(trimmedApiKey)
-      setApiBaseURL(trimmedBaseURL)
-      setApiModelName(trimmedModelName)
-    } catch (error) {
-      console.error('[WebTalk] ❌ 保存 API key 失敗', error)
-      setApiConnectionStatus('API 設定無法保存，請檢查瀏覽器儲存空間。')
-      setApiSettingsSaving(false)
-      return
-    }
-
-    setApiConnectionStatus('設定已保存，正在測試 API 連線…')
-    try {
-      await testAiConnection(settings)
-      setApiConnectionStatus('API 連線測試成功，設定已保存。')
-    } catch (error) {
-      console.error('[WebTalk] ❌ API 連線測試失敗', error)
-      const detail = error instanceof Error ? error.message : String(error)
-      setApiConnectionStatus(`設定已保存，但 API 測試失敗：${detail}`)
-    } finally {
-      setApiSettingsSaving(false)
-    }
-  }
-
-  useEffect(() => {
-    // 直接從當前頁面獲取內容
-    try {
-      const content = document.body.innerText
-      console.log('[WebTalk] ✅ 直接獲取頁面內容 (前 100 字)', content.slice(0, 100))
-      setPageText(content)
-    } catch (error) {
-      console.error('[WebTalk] ❌ 直接獲取頁面內容失敗', error)
-
-      // 備用方案：通過 message 獲取
-      Promise.resolve(getPlatform().getPageContent())
-        .then((content) => {
-          console.log('[WebTalk] ✅ 收到頁面內容 (前 100 字)', content.slice(0, 100))
-          if (content) {
-            setPageText(content)
-          } else {
-            console.warn('[WebTalk] ❌ 沒有收到頁面內容')
-            alert(text.pageFail)
-          }
-        })
-        .catch((error) => {
-          console.error('[WebTalk] ❌ 發送消息失敗', error)
-          alert(text.pageFail)
-        })
-    }
-  }, [text.pageFail])
-
-  useEffect(() => {
+    let active = true
     const restoreCachedEntry = async () => {
       try {
         const stored = await getPlatform().storage.get<SummaryHistoryEntry[]>('local', HISTORY_STORAGE_KEY)
-        const list: SummaryHistoryEntry[] = Array.isArray(stored) ? stored : []
-
-        const currentUrl = pageMetaRef.current.url
-        if (!currentUrl) return
-
-        const matchedEntry = list
-          .filter((entry) => entry.url === currentUrl)
-          .sort((a, b) => b.createdAt - a.createdAt)[0]
-
-        if (!matchedEntry) return
-
-        historyEntryRef.current = matchedEntry
-        setChatMessages(matchedEntry.chatMessages ?? [])
-        if (matchedEntry.summary) {
-          restoreSummary(matchedEntry.summary)
-        } else {
-          clearSummary()
+        if (!active || !Array.isArray(stored)) return
+        const match = stored.find((item) => item.url === pageMetaRef.current.url)
+        if (!match) return
+        historyEntryRef.current = match
+        if (match.summary) restoreSummary(match.summary)
+        if (Array.isArray(match.chatMessages) && match.chatMessages.length) {
+          setChatMessages(match.chatMessages)
         }
       } catch (error) {
-        console.error('[WebTalk] ❌ 讀取 URL 摘要快取失敗', error)
+        console.error('[WebTalk] Failed to restore summary history', error)
       }
     }
-
     void restoreCachedEntry()
-  }, [clearSummary, restoreSummary])
-
-  useEffect(() => {
-    if (!chatListRef.current) return
-    if (chatMessages.length > prevMessagesCountRef.current || chatLoading) {
-      chatListRef.current.scrollTo({
-        top: chatListRef.current.scrollHeight,
-        behavior: 'smooth'
-      })
+    return () => {
+      active = false
     }
-    prevMessagesCountRef.current = chatMessages.length
-  }, [chatMessages, chatLoading])
+  }, [])
 
   useEffect(() => {
+    if (!aiTopicSuggestionsEnabled || !pageText.trim()) return
     let active = true
-
-    if (!aiTopicSuggestionsEnabled || !pageText.trim()) {
-      setSuggestedQuestions([])
-      setSuggestionsLoading(false)
-      return
-    }
-
     setSuggestionsLoading(true)
-
     requestPageSuggestions({
       pageTitle: pageMetaRef.current.title,
       pageUrl: pageMetaRef.current.url,
@@ -568,164 +385,192 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
       language
     })
       .then((result) => {
-        if (!active) return
-        setSuggestedQuestions(result.workspace)
+        if (active) setSuggestedQuestions(result.workspace)
+      })
+      .catch(() => {
+        if (active) setSuggestedQuestions([])
       })
       .finally(() => {
-        if (!active) return
-        setSuggestionsLoading(false)
+        if (active) setSuggestionsLoading(false)
       })
-
     return () => {
       active = false
     }
   }, [aiTopicSuggestionsEnabled, language, pageText])
 
+  useEffect(() => {
+    if (chatListRef.current) {
+      chatListRef.current.scrollTop = chatListRef.current.scrollHeight
+    }
+  }, [chatMessages.length, chatError, chatLoading, summary])
+
+  const appendChatMessage = (message: ChatMessage) => {
+    const next = [...chatMessagesRef.current, message]
+    chatMessagesRef.current = next
+    setChatMessages(next)
+    updateHistoryEntry({ chatMessages: next })
+  }
+
+  const handleClear = () => {
+    if ((summary || chatMessages.length > 0) && !window.confirm(text.clearConfirm)) return
+    summarizeAbortRef.current?.abort()
+    chatAbortRef.current?.abort()
+    void removeHistoryEntry(historyEntryRef.current?.id)
+    clearSummary()
+    chatMessagesRef.current = []
+    setChatMessages([])
+    setChatError(null)
+    setSummaryError(null)
+    setChatInput('')
+    setChatImages([])
+    historyEntryRef.current = null
+  }
+
+  const handleOpenHistory = () => {
+    getPlatform().openHistory()
+  }
+
+  const handleSwitchToChat = () => {
+    send(appStatusDomain.command.UpdateOpenCommand(true))
+    onClose()
+  }
+
   const onClickSummarize = async () => {
     if (!hasApiKey) {
+      setSummaryError(text.needApiKey)
       setShowApiSettings(true)
-      alert('請先設置 API key')
       return
     }
-
-    setChatMessages([])
-    setChatInput('')
-
-    let currentText = pageText.trim()
-    if (!currentText) {
-      try {
-        currentText = (getPlatform().getPageContent() || document.body?.innerText || '').trim()
-        if (currentText) {
-          setPageText(currentText)
-        }
-      } catch (e) {
-        console.error('[WebTalk] 獲取頁面內容失敗', e)
-      }
-    }
-
-    if (!currentText) {
-      alert(text.noText)
+    const content = pageText.trim() || getPlatform().getPageContent().trim()
+    if (!content) {
+      setSummaryError(text.noText)
       return
     }
+    setPageText(content)
+    setSummaryError(null)
+    summarizeAbortRef.current?.abort()
+    const controller = new AbortController()
+    summarizeAbortRef.current = controller
 
     try {
-      const newSummary = await summarize(currentText, language, {
-        pageTitle: pageMetaRef.current.title,
-        pageUrl: pageMetaRef.current.url
-      })
-      updateHistoryEntry({ summary: newSummary ?? text.noContent, chatMessages: [] })
-      if (chatListRef.current) {
-        chatListRef.current.scrollTop = 0
-      }
-    } catch (error: any) {
-      console.error('[WebTalk] ❌ 摘要失敗', error)
-      alert(error.message || '摘要失敗，請稍後再試 / Condensation failed, please try again')
-    }
-  }
-
-  const speak = () => {
-    if (!summary) return
-    const utterance = new SpeechSynthesisUtterance(summary)
-    utterance.lang = language === 'zh_TW' ? 'zh-TW' : language === 'zh_CN' ? 'zh-CN' : 'en-US'
-    const voices = speechSynthesis.getVoices()
-    const match = voices.find((v) => v.lang === utterance.lang)
-    if (match) utterance.voice = match
-    else utterance.lang = 'en-US'
-    speechSynthesis.cancel()
-    speechSynthesis.speak(utterance)
-  }
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(summary)
-      alert(text.copied)
-    } catch {
-      alert(text.copyFail)
-    }
-  }
-
-  const exportImage = async () => {
-    const el = document.getElementById('summary-content')
-    if (!el) return alert(text.exportFail)
-    const canvas = await html2canvas(el)
-    const link = document.createElement('a')
-    link.download = 'summary.png'
-    link.href = canvas.toDataURL()
-    link.click()
-  }
-
-  const exportMarkdown = () => {
-    const blob = new Blob([summary], { type: 'text/markdown;charset=utf-8' })
-    const link = document.createElement('a')
-    link.download = 'summary.md'
-    link.href = URL.createObjectURL(blob)
-    link.click()
-  }
-
-  const sendFollowUpQuestion = async () => {
-    const question = chatInput.trim()
-    if (!question) return
-
-    if (!hasApiKey) {
-      setShowApiSettings(true)
-      alert('請先設置 API key')
-      return
-    }
-
-    let currentText = pageText.trim()
-    if (!currentText) {
-      try {
-        currentText = (getPlatform().getPageContent() || document.body?.innerText || '').trim()
-        if (currentText) {
-          setPageText(currentText)
-        }
-      } catch (e) {
-        console.error('[WebTalk] 獲取頁面內容失敗', e)
-      }
-    }
-
-    const userMessage: ChatMessage = {
-      id: `user-${Date.now()}`,
-      role: 'user',
-      content: question
-    }
-
-    setChatInput('')
-    appendChatMessage(userMessage)
-    setChatLoading(true)
-
-    try {
-      const result = await requestAiChatReply({
-        prompt: question,
+      const nextSummary = await summarize(content, language, {
         pageTitle: pageMetaRef.current.title,
         pageUrl: pageMetaRef.current.url,
-        pageText: currentText,
-        pageSummary: summary,
-        conversationHistory: chatMessages.map((msg) => ({
-          role: msg.role,
-          content: msg.content
-        })),
-        imageDataUrls: chatImages.map((item) => item.dataUrl),
-        language,
-        mode: 'workspace'
+        signal: controller.signal
       })
+      if (!nextSummary) return
+      // Only replace previous conversation after the new summary succeeds.
+      chatMessagesRef.current = []
+      setChatMessages([])
+      setChatError(null)
+      updateHistoryEntry({ summary: nextSummary, chatMessages: [], createdAt: Date.now() }, { forceNew: true })
+    } catch (error) {
+      if (controller.signal.aborted) return
+      const message = error instanceof Error ? error.message : String(error)
+      setSummaryError(message)
+      toast.error(message)
+    }
+  }
 
-      const assistantMessage: ChatMessage = {
-        id: `assistant-${Date.now()}`,
+  const handleCopySummary = async () => {
+    if (!summary) return
+    try {
+      await navigator.clipboard.writeText(summary)
+      toast.success(text.copied)
+    } catch {
+      toast.error(text.copyFail)
+    }
+  }
+
+  const handleExportMarkdown = () => {
+    if (!summary) return
+    const blob = new Blob([summary], { type: 'text/markdown;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `webtalk-summary-${Date.now()}.md`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  const handleSelectImages = async (files: File[]) => {
+    const nextAttachments: ChatImageAttachment[] = []
+    for (const file of files.slice(0, 4)) {
+      try {
+        const blob = await compressImage({
+          input: file,
+          targetSize: 120 * 1024,
+          outputType: file.size > 120 * 1024 ? 'image/webp' : undefined
+        })
+        const dataUrl = await blobToBase64(blob)
+        nextAttachments.push({ id: nanoid(), name: file.name, dataUrl })
+      } catch {
+        toast.error(text.imageReadFailed)
+      }
+    }
+    if (nextAttachments.length) {
+      setChatImages((prev) => [...prev, ...nextAttachments].slice(0, 4))
+    }
+  }
+
+  const handleSendChat = async (overridePrompt?: string) => {
+    const prompt = (overridePrompt ?? chatInput).trim()
+    const currentImages = overridePrompt ? [] : chatImages
+    if ((!prompt && currentImages.length === 0) || chatLoading) return
+    if (!hasApiKey) {
+      setChatError({ message: text.needApiKey })
+      setShowApiSettings(true)
+      return
+    }
+
+    const userContent = prompt || '[Image]'
+    const userMessage: ChatMessage = {
+      id: nanoid(),
+      role: 'user',
+      content: userContent
+    }
+    if (!overridePrompt) {
+      appendChatMessage(userMessage)
+      setChatInput('')
+      setChatImages([])
+    }
+    setChatError(null)
+    setChatLoading(true)
+
+    chatAbortRef.current?.abort()
+    const controller = new AbortController()
+    chatAbortRef.current = controller
+
+    try {
+      const historyForModel = chatMessagesRef.current
+        .slice(-10)
+        .map((msg) => ({ role: msg.role, content: msg.content }))
+      const result = await requestAiChatReply({
+        prompt: userContent,
+        pageTitle: pageMetaRef.current.title,
+        pageUrl: pageMetaRef.current.url,
+        pageText,
+        pageSummary: summary,
+        imageDataUrls: currentImages.map((img) => img.dataUrl),
+        conversationHistory: historyForModel,
+        language,
+        mode: 'workspace',
+        signal: controller.signal
+      })
+      appendChatMessage({
+        id: nanoid(),
         role: 'assistant',
         content: result.content
-      }
-      appendChatMessage(assistantMessage)
-      setChatImages([])
-    } catch (error: any) {
-      console.error('[WebTalk] ❌ 續問失敗', error)
-      appendChatMessage({
-        id: `assistant-${Date.now()}`,
-        role: 'assistant',
-        content: error.message || text.chatError
       })
+    } catch (error) {
+      if (controller.signal.aborted) return
+      const message = error instanceof Error ? error.message : String(error)
+      // Keep errors out of persisted conversation history so follow-ups stay clean.
+      setChatError({ message, retryPrompt: userContent })
     } finally {
-      setChatLoading(false)
+      if (chatAbortRef.current === controller) {
+        setChatLoading(false)
+      }
     }
   }
 
@@ -733,488 +578,338 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
     setChatInput(prompt)
   }
 
-  const handleSelectChatImage = async (file: File) => {
-    try {
-      const blob = await compressImage({
-        input: file,
-        targetSize: 4 * 1024 * 1024,
-        outputType: file.size > 4 * 1024 * 1024 ? 'image/webp' : undefined
-      })
-      const dataUrl = await blobToBase64(blob)
-      setChatImages((prev) => [
-        ...prev,
-        {
-          id: nanoid(),
-          name: file.name,
-          dataUrl
-        }
-      ])
-    } catch (error) {
-      console.error('[WebTalk] ❌ AI 空間圖片處理失敗', error)
-      alert(text.imageReadFailed)
-    }
-  }
-
-  const handleSelectChatImages = async (files: File[]) => {
-    for (const file of files.slice(0, 4)) {
-      await handleSelectChatImage(file)
-    }
-  }
-
-  const canChat = !loading
-  const hasStartedChat = Boolean(summary || chatMessages.length > 0 || chatLoading)
+  const hasStartedChat = Boolean(summary) || chatMessages.length > 0 || Boolean(chatError)
+  const focusRingClass =
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background'
 
   return (
-    <AnimatePresence>
-      <motion.div
-        initial={{ opacity: 0, x: '100%' }}
-        animate={{ opacity: 1, x: '0%' }}
-        exit={{ opacity: 0, x: '100%' }}
-        transition={{ duration: 0.3, ease: 'easeInOut' }}
-        onMouseDown={onMouseDown}
-        style={{
-          zIndex,
-          ...embedPanelStyle
-        }}
-        className={cn(
-          'pointer-events-auto fixed right-0 top-0 z-infinity grid h-full w-[440px] min-w-[380px] max-w-full max-sm:w-full max-sm:min-w-0 grid-rows-[auto_1fr] border-l-2 border-[#17324d] dark:border-[#2b4a6b] bg-background font-sans text-foreground shadow-[-12px_0_36px_rgba(23,50,77,0.16)] dark:shadow-[-12px_0_40px_rgba(0,0,0,0.55)]',
-          isEmbed && isMobile && 'min-w-0 max-w-none border-l-0'
-        )}
-      >
-        <div className="relative z-10 flex h-15 items-center justify-between border-b-2 border-[#17324d]/15 dark:border-[#2b4a6b] bg-[#fff9e8] dark:bg-[#13273c] px-4 before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:bg-[#ffb010]">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="relative flex size-9 shrink-0 items-center justify-center rounded-xl border-2 border-[#17324d] bg-[#ffb010] text-[#2b251a] shadow-[0_2px_0_#17324d] dark:border-[#ffb010] dark:bg-[#1b3450] dark:text-[#ffb010] dark:shadow-none">
-              <SparklesIcon size={16} aria-hidden="true" strokeWidth={1.8} />
-            </span>
-            <span className="truncate font-sans text-[15px] font-bold tracking-tight text-foreground">{text.title}</span>
+    <motion.div
+      role="dialog"
+      aria-label={text.title}
+      initial={{ opacity: 0, x: '100%' }}
+      animate={{ opacity: 1, x: '0%' }}
+      exit={{ opacity: 0, x: '100%' }}
+      transition={{ duration: 0.25, ease: 'easeInOut' }}
+      style={{ zIndex, ...(embedPanelStyle ?? { width: 'min(440px, 100vw)' }) }}
+      onMouseDown={onMouseDown}
+      className="fixed top-0 right-0 z-infinity flex h-full max-w-full flex-col overflow-hidden border-l-2 border-primary dark:border-border bg-background font-sans text-foreground shadow-[-12px_0_36px_rgba(23,50,77,0.16)] dark:shadow-[-12px_0_40px_rgba(0,0,0,0.55)]"
+    >
+      {/* Header */}
+      <header className="relative z-10 flex h-15 shrink-0 items-center justify-between border-b-2 border-primary/15 dark:border-border bg-background dark:bg-card px-4 before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:bg-saffron">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border-2 border-primary bg-saffron text-ink dark:border-saffron dark:bg-popover dark:text-saffron">
+            <SparklesIcon size={17} strokeWidth={1.8} aria-hidden="true" />
           </div>
-          <div className="flex shrink-0 items-center gap-1.5 max-sm:gap-1">
-            <div className="flex h-8 shrink-0 items-center rounded-full border-[1.5px] border-[#17324d] bg-[#fff0cc] p-0.5 dark:border-[#2b4a6b] dark:bg-[#0c1927]">
-              {(
-                [
-                  { code: 'zh_TW', label: '繁' },
-                  { code: 'zh_CN', label: '簡' },
-                  { code: 'en', label: 'En' }
-                ] as const
-              ).map((lang) => (
-                <button
-                  key={lang.code}
-                  onClick={() => setLanguage(lang.code)}
-                  className={`h-full rounded-full px-2.5 font-sans text-xs font-bold transition-all max-sm:px-1.5 ${
-                    language === lang.code
-                      ? 'bg-[#17324d] text-[#fff9e8] shadow-2xs dark:bg-[#ffb010] dark:text-[#0b1826]'
-                      : 'text-[#2b251a]/75 hover:text-[#2b251a] dark:text-[#cbd5e1] dark:hover:text-[#fff9e8]'
-                  }`}
-                >
-                  {lang.label}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={handleOpenHistory}
-              className="hidden h-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#17324d] bg-[#fffefa] px-3 font-sans text-xs font-bold text-[#2b251a] transition-all hover:bg-[#ffb010] active:translate-y-0.5 shadow-[0_2px_0_#17324d] dark:border-[#2b4a6b] dark:bg-[#1b3450] dark:text-[#fff9e8] dark:shadow-none dark:hover:border-[#ffb010] dark:hover:bg-[#ffb010] dark:hover:text-[#0b1826] sm:inline-flex"
-            >
-              {text.history}
-            </button>
-            {!aiProxyEnabled && (
-              <button
-                onClick={() => setShowApiSettings(!showApiSettings)}
-                className="flex size-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#17324d] bg-[#fffefa] text-[#2b251a] transition-all hover:bg-[#ffb010] active:translate-y-0.5 shadow-[0_2px_0_#17324d] dark:border-[#2b4a6b] dark:bg-[#1b3450] dark:text-[#fff9e8] dark:shadow-none dark:hover:border-[#ffb010] dark:hover:bg-[#ffb010] dark:hover:text-[#0b1826]"
-                title="API setting 設置"
-                aria-label="API setting 設置"
-              >
-                <SettingsIcon size={14} strokeWidth={1.8} aria-hidden="true" />
-              </button>
-            )}
-            <button
-              onClick={onClose}
-              className="flex size-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#17324d] bg-[#fffefa] text-[#2b251a] transition-all hover:bg-[#ffb010] active:translate-y-0.5 shadow-[0_2px_0_#17324d] dark:border-[#2b4a6b] dark:bg-[#1b3450] dark:text-[#fff9e8] dark:shadow-none dark:hover:border-[#ffb010] dark:hover:bg-[#ffb010] dark:hover:text-[#0b1826]"
-              title="關閉 AI 空間"
-              aria-label="關閉 AI 空間"
-            >
-              <XIcon size={14} strokeWidth={2} />
-            </button>
+          <div className="min-w-0">
+            <h2 className="truncate text-[15px] font-bold tracking-tight text-foreground">{text.title}</h2>
+            <p className="truncate text-xs font-medium text-muted-foreground mt-0.5">{text.subtitle}</p>
           </div>
         </div>
-
-        <div className="flex min-h-0 flex-1 flex-col justify-between space-y-3 bg-background p-4 max-sm:space-y-2 max-sm:p-3">
-          {showApiSettings && (
-            <div className="max-h-[70vh] shrink-0 space-y-3 overflow-y-auto rounded-xl border border-border bg-muted/30 p-4 pr-3">
-              <h3 className="text-sm font-semibold text-foreground">API setting</h3>
-              <div className="space-y-2">
-                <Label htmlFor="api-provider-summary" className="text-sm text-foreground/80">Provider / 服務供應商</Label>
-                <select
-                  id="api-provider-summary"
-                  value={apiProvider}
-                  disabled={providerLoading || apiSettingsSaving}
-                  onChange={(event) => void handleProviderChange(event.target.value as ApiProvider)}
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  {API_PROVIDERS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-                </select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="api-key" className="text-sm text-foreground/80 flex items-center justify-between">
-                  <span>
-                    {getApiProvider(apiProvider).label} API Key {apiProvider !== 'groq' && <span className="text-destructive">*</span>}
-                  </span>
-                  {getApiProvider(apiProvider).keyURL && (
-                    <a
-                      href={getApiProvider(apiProvider).keyURL}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-xs text-primary font-semibold underline underline-offset-2 hover:opacity-80"
-                    >申請 API Key</a>
-                  )}
-                </Label>
-                <Input
-                  id="api-key"
-                  type="password"
-                  placeholder={apiProvider === 'groq' ? '留空使用 WebTalk 免費額度，或輸入個人 Key' : `請輸入 ${getApiProvider(apiProvider).label} API Key`}
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  className="text-sm"
-                />
-                {apiProvider === 'groq' && !apiKey.trim() && (
-                  <p className="text-xs text-primary/80">
-                    💡 目前模式：使用 WebTalk 免費體驗額度（由 Groq 提供），無需自備 Key。
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="api-base-url" className="text-sm text-foreground/80">
-                  API Base URL
-                </Label>
-                <Input
-                  id="api-base-url"
-                  placeholder={getApiProvider(apiProvider).baseURL || 'https://your-api.example/v1'}
-                  value={apiBaseURL}
-                  onChange={(e) => setApiBaseURL(e.target.value)}
-                  className="text-sm"
-                />
-                <p className="text-xs text-muted-foreground">
-                  預設：{getApiProvider(apiProvider).baseURL || '請輸入 OpenAI 相容 API 端點'}
-                </p>
-              </div>
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="api-model-name" className="text-sm text-foreground/80">模型名稱 / Model Name</Label>
-                  <button
-                    type="button"
-                    onClick={handleFetchModels}
-                    disabled={modelsLoading || providerLoading || apiSettingsSaving}
-                    className="rounded-md border border-border bg-background px-3 py-1 text-xs text-foreground hover:bg-muted disabled:opacity-50"
-                  >{modelsLoading ? '讀取中…' : '取得模型'}</button>
-                </div>
-                <Input
-                  id="api-model-name"
-                  list="api-model-options-summary"
-                  placeholder="從模型清單選擇，或輸入模型 ID"
-                  value={apiModelName}
-                  onChange={(e) => setApiModelName(e.target.value)}
-                  className="text-sm"
-                />
-                <datalist id="api-model-options-summary">
-                  {availableModels.map((model) => <option key={model.id} value={model.id}>{model.name || model.id}</option>)}
-                </datalist>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="api-vision-model-name" className="text-sm text-foreground/80">視覺模型（選填）</Label>
-                <Input
-                  id="api-vision-model-name"
-                  list="api-model-options-summary"
-                  placeholder="留白時沿用文字模型"
-                  value={apiVisionModelName}
-                  onChange={(event) => setApiVisionModelName(event.target.value)}
-                  className="text-sm"
-                />
-              </div>
-              {apiProvider === 'openai' && <p className="text-xs text-muted-foreground">OpenAI API 需另外計費；ChatGPT 訂閱不包含 API 額度。</p>}
-              <div className="flex justify-end gap-2">
-                <button
-                  onClick={cancelApiSettings}
-                  disabled={apiSettingsSaving || providerLoading}
-                  className="rounded-md border border-border bg-background px-4 py-1.5 text-sm text-foreground hover:bg-muted"
-                >
-                  取消
-                </button>
-                <button
-                  onClick={saveApiSettings}
-                  disabled={apiSettingsSaving || providerLoading}
-                  className="rounded-md bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
-                >
-                  {apiSettingsSaving ? '保存並測試中…' : '保存並測試'}
-                </button>
-              </div>
-              {apiConnectionStatus && (
-                <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
-                  {apiConnectionStatus}
-                </p>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleOpenHistory}
+            title={text.history}
+            aria-label={text.history}
+            className={cn(
+              'flex size-8 items-center justify-center rounded-full border border-border bg-popover text-foreground transition-colors hover:bg-saffron hover:text-ink dark:bg-card dark:hover:bg-saffron dark:hover:text-deep-blue-dark',
+              focusRingClass
+            )}
+          >
+            <HistoryIcon size={14} strokeWidth={1.8} />
+          </button>
+          {!aiProxyEnabled && (
+            <button
+              type="button"
+              onClick={() => setShowApiSettings((prev) => !prev)}
+              title={text.settings}
+              aria-label={text.settings}
+              aria-expanded={showApiSettings}
+              className={cn(
+                'flex size-8 items-center justify-center rounded-full border border-border bg-popover text-foreground transition-colors hover:bg-saffron hover:text-ink dark:bg-card dark:hover:bg-saffron dark:hover:text-deep-blue-dark',
+                showApiSettings && 'bg-saffron text-ink dark:bg-saffron dark:text-deep-blue-dark',
+                focusRingClass
               )}
-            </div>
+            >
+              <SettingsIcon size={14} strokeWidth={1.8} />
+            </button>
           )}
-
-          <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-            {aiTopicSuggestionsEnabled && (
-              <div
-                className={cn(
-                  'mb-3 rounded-2xl border-[1.5px] border-[#d6bc7c] border-l-4 border-l-[#a9471d] bg-[#faefd4]/75 p-3 shadow-[0_4px_14px_rgba(79,58,14,0.06)] transition-all dark:border-[#2b4a6b] dark:border-l-4 dark:border-l-[#ffb010] dark:bg-[#13273c]',
-                  suggestionsExpanded ? 'px-3.5 py-3' : 'px-3.5 py-2'
-                )}
-              >
-                <button
-                  type="button"
-                  className="flex w-full items-center justify-between gap-2 text-left"
-                  onClick={() => setSuggestionsExpanded((expanded) => !expanded)}
-                  aria-expanded={suggestionsExpanded}
-                >
-                  <span className="font-sans text-[13px] font-bold text-foreground">{text.suggestedQuestions}</span>
-                  <span className="flex items-center gap-2">
-                    {suggestionsLoading && (
-                      <span className="text-xs font-normal text-muted-foreground">{text.suggestionsLoading}</span>
-                    )}
-                    <ChevronDown
-                      aria-hidden="true"
-                      className={cn(
-                        'size-3.5 shrink-0 text-muted-foreground transition-transform',
-                        suggestionsExpanded && 'rotate-180'
-                      )}
-                    />
-                  </span>
-                </button>
-                {suggestionsExpanded && (
-                  <div className="mt-2">
-                    {!!text.suggestionsDescription && (
-                      <div className="mb-2 font-sans text-xs font-medium text-muted-foreground">{text.suggestionsDescription}</div>
-                    )}
-                    <div className="flex flex-wrap gap-1.5">
-                      {suggestedQuestions.map((item, index) => (
-                        <button
-                          key={`${item.label}-${index}`}
-                          type="button"
-                          onClick={() => handleInsertSuggestion(item.prompt)}
-                          className="h-auto rounded-full border-[1.5px] border-[#17324d] bg-[#ffb010] px-3.5 py-1 text-left font-sans text-[13px] font-bold whitespace-normal text-[#2b251a] shadow-[0_2px_0_#17324d] hover:bg-[#f2a600] hover:-translate-y-0.5 active:translate-y-0 transition-all dark:border-[#ffb010] dark:bg-[#ffb010]/15 dark:text-[#ffb010] dark:shadow-none dark:hover:bg-[#ffb010] dark:hover:text-[#0b1826]"
-                          title={item.prompt}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
+          <button
+            type="button"
+            onClick={onClose}
+            title={text.close}
+            aria-label={text.close}
+            className={cn(
+              'flex size-8 items-center justify-center rounded-full border border-border bg-popover text-foreground transition-colors hover:bg-saffron hover:text-ink dark:bg-card dark:hover:bg-saffron dark:hover:text-deep-blue-dark',
+              focusRingClass
             )}
-            {!hasStartedChat ? (
-              /* 1. 未產生摘要且未對話時的引導介面 */
-              <div className="my-auto flex flex-1 flex-col items-center justify-center gap-y-3.5 rounded-2xl border-[1.5px] border-[#d6bc7c] border-l-4 border-l-[#a9471d] bg-[#faefd4]/85 p-6 text-center shadow-[0_8px_22px_rgba(79,58,14,0.08)] dark:border-[#2b4a6b] dark:border-l-4 dark:border-l-[#ffb010] dark:bg-[#13273c] dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
-                <div className="flex size-11 items-center justify-center rounded-xl border-2 border-[#17324d] bg-[#ffb010] text-[#2b251a] shadow-[0_2px_0_#17324d] dark:border-[#ffb010] dark:bg-[#ffb010] dark:text-[#0b1826]">
-                  <SparklesIcon size={20} strokeWidth={1.8} aria-hidden="true" />
-                </div>
-                <p className="max-w-[300px] font-sans text-[13px] font-medium leading-relaxed text-muted-foreground">{text.noContent}</p>
-                <button
-                  onClick={onClickSummarize}
-                  disabled={loading}
-                  className="flex h-9 items-center justify-center rounded-xl border-[1.5px] border-[#17324d] bg-[#17324d] px-4 font-sans text-[13px] font-bold text-[#fff9e8] shadow-[0_2px_0_#0f2337] hover:bg-[#0f2337] active:translate-y-0.5 transition-all dark:border-[#ffb010] dark:bg-[#ffb010] dark:text-[#0b1826] dark:shadow-none dark:hover:bg-[#ffc03d] disabled:opacity-50"
-                >
-                  {loading ? text.loading : text.summarize}
-                </button>
-              </div>
-            ) : (
-              /* 2. 已產生摘要或已對話時的對話流介面 (滾動區域) */
-              <div
-                ref={chatListRef}
-                onWheel={(e) => e.stopPropagation()}
-                className="flex-1 space-y-4 overflow-y-auto px-1 py-2"
-              >
-                {/* 網頁摘要氣泡 (置頂呈現) */}
-                {!!summary && (
-                  <div className="flex flex-col items-start gap-y-1">
-                    <div className="flex w-full items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
-                      <span className="min-w-0 truncate font-semibold text-foreground">
-                        {text.summarySectionTitle} {pageHost && `· ${pageHost}`}
-                      </span>
-                      <div className="flex shrink-0 items-center gap-0.5 text-muted-foreground">
-                        <button
-                          onClick={onClickSummarize}
-                          disabled={loading}
-                          className="flex size-7 items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-                          title={text.retry}
-                          aria-label={text.retry}
-                        >
-                          <RefreshCwIcon className={cn('size-3.5', loading && 'animate-spin')} aria-hidden="true" />
-                        </button>
-                        <button
-                          onClick={copy}
-                          className="flex size-7 items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground"
-                          title={text.copy}
-                          aria-label={text.copy}
-                        >
-                          <CopyIcon className="size-3.5" aria-hidden="true" />
-                        </button>
-                        <button
-                          onClick={exportMarkdown}
-                          className="flex size-7 items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground"
-                          title={text.markdown}
-                          aria-label={text.markdown}
-                        >
-                          <FileTextIcon className="size-3.5" aria-hidden="true" />
-                        </button>
-                        <button
-                          onClick={handleClear}
-                          className="flex size-7 items-center justify-center rounded-md transition-colors hover:bg-destructive/10 hover:text-destructive"
-                          title={text.clear}
-                          aria-label={text.clear}
-                        >
-                          <Trash2Icon className="size-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="w-full rounded-xl bg-muted/70 px-3 py-2.5 text-sm leading-relaxed text-foreground">
-                      <Markdown className="prose-sm max-w-none text-sm leading-relaxed [&_p]:my-0">
-                        {summary || text.noContent}
-                      </Markdown>
-                    </div>
-                  </div>
-                )}
+          >
+            <XIcon size={14} strokeWidth={2} />
+          </button>
+        </div>
+      </header>
 
-                {/* 續問對話記錄 */}
-                {chatMessages.map((message) => {
-                  const isUser = message.role === 'user'
-                  return (
-                    <div key={message.id} className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} gap-y-1`}>
-                      <span className="px-0.5 text-xs font-semibold text-muted-foreground">
-                        {isUser ? text.you : 'AI'}
-                      </span>
-                      <div
-                        className={`max-w-[88%] rounded-xl px-3 py-2.5 text-sm leading-relaxed ${
-                          isUser
-                            ? 'rounded-tr-sm bg-primary/10 text-foreground dark:bg-primary/20'
-                            : 'rounded-tl-sm bg-muted/70 text-foreground'
-                        }`}
-                      >
-                        {isUser ? (
-                          <p className="whitespace-pre-wrap break-words">{message.content}</p>
-                        ) : (
-                          <Markdown className="prose-sm max-w-none text-sm leading-relaxed [&_p]:my-0">
-                            {message.content}
-                          </Markdown>
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
-
-                {/* AI 思考中 */}
-                {chatLoading && (
-                  <div className="flex flex-col items-start gap-y-1">
-                    <span className="px-0.5 text-xs font-semibold text-muted-foreground">AI</span>
-                    <div className="animate-pulse rounded-xl rounded-tl-sm bg-muted/70 px-3 py-2.5 text-sm font-medium leading-relaxed text-primary">
-                      {text.chatThinking}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-            <WebMcpToolsPanel />
+      {/* Body */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-3.5 py-3">
+        {showApiSettings && !aiProxyEnabled && (
+          <div className="max-h-[65%] shrink-0 overflow-y-auto pr-0.5">
+            <ApiSettingsForm
+              compact
+              onSaved={() => {
+                void reloadApiSettings()
+                setShowApiSettings(false)
+              }}
+              onCancel={() => setShowApiSettings(false)}
+            />
           </div>
+        )}
 
-          {/* 底部功能與輸入框控制欄 */}
-          <div className="flex flex-col gap-2 pt-1 shrink-0">
-            <div className="rounded-2xl border-2 border-[#17324d] bg-[#fffefa] p-2.5 shadow-[0_4px_14px_rgba(23,50,77,0.08)] transition-all focus-within:border-[#17324d] focus-within:ring-2 focus-within:ring-[#ffb010]/50 dark:border-[#2b4a6b] dark:bg-[#13273c] dark:focus-within:border-[#ffb010]">
-              <MessageInput
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (chatInputIsComposingRef.current) {
-                    return
-                  }
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    sendFollowUpQuestion()
-                  }
-                }}
-                onCompositionStart={() => {
-                  chatInputIsComposingRef.current = true
-                }}
-                onCompositionEnd={() => {
-                  chatInputIsComposingRef.current = false
-                }}
-                disabled={chatLoading || !canChat}
-                placeholder={text.chatPlaceholder}
-                loading={chatLoading}
+        {summaryError && (
+          <div
+            role="alert"
+            className="flex shrink-0 items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+          >
+            <AlertCircleIcon size={15} strokeWidth={1.8} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1 leading-relaxed">{summaryError}</span>
+            <button
+              type="button"
+              onClick={() => setSummaryError(null)}
+              aria-label={text.close}
+              className={cn('shrink-0 rounded p-0.5 hover:bg-destructive/15', focusRingClass)}
+            >
+              <XIcon size={12} />
+            </button>
+          </div>
+        )}
+
+        {aiTopicSuggestionsEnabled && (suggestionsLoading || suggestedQuestions.length > 0) && (
+          <div className="shrink-0 rounded-xl border border-border bg-card/80 p-2.5">
+            <button
+              type="button"
+              onClick={() => setSuggestionsExpanded((prev) => !prev)}
+              aria-expanded={suggestionsExpanded}
+              className={cn('flex w-full items-center justify-between text-left text-xs font-semibold text-foreground', focusRingClass)}
+            >
+              <span className="flex items-center gap-1.5">
+                <SparklesIcon size={12} strokeWidth={1.8} className="text-primary" aria-hidden="true" />
+                {suggestionsLoading ? text.suggestionsLoading : text.suggestedTitle}
+              </span>
+              <ChevronDown
+                size={14}
+                className={cn('text-muted-foreground transition-transform', suggestionsExpanded && 'rotate-180')}
               />
+            </button>
+            {suggestionsExpanded && suggestedQuestions.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {suggestedQuestions.map((item, index) => (
+                  <button
+                    key={`${item.label}-${index}`}
+                    type="button"
+                    onClick={() => handleInsertSuggestion(item.prompt)}
+                    title={item.prompt}
+                    className={cn(
+                      'rounded-full border border-primary/40 bg-saffron/90 px-3 py-1 text-left text-xs font-semibold text-ink transition-colors hover:bg-saffron dark:border-saffron/60 dark:bg-saffron/15 dark:text-saffron dark:hover:bg-saffron dark:hover:text-deep-blue-dark',
+                      focusRingClass
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
-              {chatImages.length > 0 && (
-                <div className="mt-3 rounded-2xl border border-border bg-muted/30 px-3 py-3 text-sm text-muted-foreground">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <span className="font-semibold text-foreground">{text.imageAttached}</span>
-                      <span className="ml-2">{chatImages.length}</span>
-                      <span className="ml-3 text-xs">{text.visionModelHint}</span>
-                    </div>
+        {!hasStartedChat ? (
+          <div className="my-auto flex flex-1 flex-col items-center justify-center gap-y-3.5 rounded-2xl border-[1.5px] border-border bg-muted/60 p-6 text-center shadow-xs dark:bg-card">
+            <div className="flex size-11 items-center justify-center rounded-xl border-2 border-primary bg-saffron text-ink dark:border-saffron dark:text-deep-blue-dark">
+              <SparklesIcon size={20} strokeWidth={1.8} aria-hidden="true" />
+            </div>
+            <p className="max-w-[300px] text-sm font-medium leading-relaxed text-muted-foreground">{text.noContent}</p>
+            <button
+              type="button"
+              onClick={() => void onClickSummarize()}
+              disabled={loading}
+              className={cn(
+                'flex h-9 items-center justify-center rounded-xl border-[1.5px] border-primary bg-primary px-4 text-sm font-bold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:opacity-50',
+                focusRingClass
+              )}
+            >
+              {loading ? text.loading : text.summarize}
+            </button>
+          </div>
+        ) : (
+          <div ref={chatListRef} onWheel={(e) => e.stopPropagation()} className="flex-1 space-y-4 overflow-y-auto px-0.5 py-1">
+            {summary && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
+                  <span className="truncate font-semibold text-foreground">
+                    {text.summarySectionTitle}
+                    {pageHost ? ` · ${pageHost}` : ''}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => setChatImages([])}
-                      className="shrink-0 rounded-md border border-border bg-background px-3 py-1 text-xs font-semibold text-foreground transition hover:bg-muted"
+                      onClick={() => void onClickSummarize()}
+                      disabled={loading}
+                      title={text.retry}
+                      aria-label={text.retry}
+                      className={cn('flex size-7 items-center justify-center rounded-lg hover:bg-muted disabled:opacity-50', focusRingClass)}
                     >
-                      {text.removeAllImages}
+                      <RefreshCwIcon size={13} className={cn(loading && 'animate-spin')} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopySummary()}
+                      title={text.copy}
+                      aria-label={text.copy}
+                      className={cn('flex size-7 items-center justify-center rounded-lg hover:bg-muted', focusRingClass)}
+                    >
+                      <CopyIcon size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportMarkdown}
+                      title={text.markdown}
+                      aria-label={text.markdown}
+                      className={cn('flex size-7 items-center justify-center rounded-lg hover:bg-muted', focusRingClass)}
+                    >
+                      <FileTextIcon size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClear}
+                      title={text.clear}
+                      aria-label={text.clear}
+                      className={cn('flex size-7 items-center justify-center rounded-lg hover:bg-destructive/10 hover:text-destructive', focusRingClass)}
+                    >
+                      <Trash2Icon size={13} />
                     </button>
                   </div>
-                  <div className="mt-3 text-xs font-semibold text-foreground">{text.imagePreviewTitle}</div>
-                  <div className="mt-2 flex flex-wrap gap-3">
-                    {chatImages.map((item) => (
-                      <div key={item.id} className="w-[96px]">
-                        <div className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
-                          <img src={item.dataUrl} alt={item.name} className="h-24 w-full object-cover" />
-                        </div>
-                        <div className="mt-1 truncate text-xs text-muted-foreground">{item.name}</div>
-                        <button
-                          type="button"
-                          onClick={() => setChatImages((prev) => prev.filter((image) => image.id !== item.id))}
-                          className="mt-1 rounded-md border border-border bg-background px-2 py-0.5 text-xs font-semibold text-foreground transition hover:bg-muted"
-                        >
-                          {text.removeImage}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
                 </div>
-              )}
+                <div className="rounded-2xl border border-border bg-card p-3.5 text-sm shadow-2xs">
+                  <Markdown className="prose-sm max-w-none">{summary}</Markdown>
+                </div>
+              </div>
+            )}
 
-              <div className="mt-3 flex items-center justify-between gap-1">
-                <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar">
-                  <PanelModeSwitch
-                    active="ai"
-                    onChat={() => {
-                      send(appStatusDomain.command.UpdateOpenCommand(true))
-                      onClose()
-                    }}
-                    chatLabel={text.chatTab}
-                    aiLabel={text.aiTab}
-                  />
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    <ImageButton
-                      disabled={chatLoading || !canChat}
-                      onSelect={handleSelectChatImage}
-                      onSelectMultiple={handleSelectChatImages}
-                      multiple
-                    />
+            {chatMessages.map((msg) => {
+              const isUser = msg.role === 'user'
+              return (
+                <div key={msg.id} className={cn('flex', isUser ? 'justify-end' : 'justify-start')}>
+                  <div
+                    className={cn(
+                      'max-w-[90%] rounded-2xl px-3.5 py-2.5 text-sm shadow-2xs',
+                      isUser
+                        ? 'bg-primary text-primary-foreground font-medium whitespace-pre-wrap'
+                        : 'border border-border bg-card text-foreground'
+                    )}
+                  >
+                    {isUser ? msg.content : <Markdown className="prose-sm max-w-none">{msg.content}</Markdown>}
                   </div>
                 </div>
+              )
+            })}
+
+            {chatLoading && (
+              <div className="flex justify-start" role="status" aria-live="polite">
+                <div className="rounded-2xl border border-border bg-card px-3.5 py-2 text-xs font-medium text-muted-foreground">
+                  {text.thinking}
+                </div>
+              </div>
+            )}
+
+            {chatError && (
+              <div
+                role="alert"
+                className="flex items-start justify-between gap-2 rounded-2xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
+              >
+                <div className="flex items-start gap-2 min-w-0">
+                  <AlertCircleIcon size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <span className="leading-relaxed break-words">{chatError.message}</span>
+                </div>
+                {chatError.retryPrompt && (
+                  <button
+                    type="button"
+                    onClick={() => void handleSendChat(chatError.retryPrompt)}
+                    className={cn('shrink-0 rounded-lg border border-destructive/40 px-2 py-1 font-semibold hover:bg-destructive/15', focusRingClass)}
+                  >
+                    {text.retry}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <WebMcpToolsPanel />
+      </div>
+
+      {/* Composer Footer */}
+      <footer className="shrink-0 border-t border-border bg-background px-3.5 pb-3 pt-2.5">
+        {chatImages.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1.5" aria-label={text.imagePreviewTitle}>
+            {chatImages.map((img) => (
+              <div key={img.id} className="relative size-12 overflow-hidden rounded-lg border border-border bg-card">
+                <img src={img.dataUrl} alt={img.name} className="size-full object-cover" />
                 <button
-                  onClick={sendFollowUpQuestion}
-                  disabled={chatLoading || !chatInput.trim() || !canChat}
-                  className="flex h-8.5 min-w-max shrink-0 items-center justify-center rounded-xl border-[1.5px] border-[#17324d] bg-[#17324d] px-3.5 font-sans text-[13px] font-bold text-[#fff9e8] shadow-[0_2px_0_#0f2337] hover:bg-[#0f2337] active:translate-y-0.5 transition-all dark:border-[#ffb010] dark:bg-[#ffb010] dark:text-[#0b1826] dark:shadow-none dark:hover:bg-[#ffc03d] disabled:opacity-50"
+                  type="button"
+                  onClick={() => setChatImages((prev) => prev.filter((item) => item.id !== img.id))}
+                  aria-label={`移除 ${img.name}`}
+                  className="absolute right-0.5 top-0.5 flex size-4 items-center justify-center rounded-full bg-background/90 text-foreground"
                 >
-                  <span className="mr-1">{text.chatSend}</span>
-                  <CornerDownLeftIcon className="text-current/75" size={10}></CornerDownLeftIcon>
+                  <XIcon size={10} />
                 </button>
               </div>
+            ))}
+          </div>
+        )}
+        <div className="rounded-2xl border border-input bg-card p-2 shadow-2xs focus-within:ring-2 focus-within:ring-ring">
+          <MessageInput
+            value={chatInput}
+            onChange={(event) => setChatInput(event.target.value)}
+            onCompositionStart={() => {
+              chatInputIsComposingRef.current = true
+            }}
+            onCompositionEnd={() => {
+              chatInputIsComposingRef.current = false
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey && !chatInputIsComposingRef.current) {
+                event.preventDefault()
+                void handleSendChat()
+              }
+            }}
+            placeholder={text.chatPlaceholder}
+            className="min-h-[42px] max-h-28 resize-none border-0 bg-transparent px-1.5 py-1 text-sm shadow-none focus-visible:ring-0"
+          />
+          <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-border/50 pt-1.5">
+            <div className="flex items-center gap-1">
+              <PanelModeSwitch active="ai" onChat={handleSwitchToChat} chatLabel={text.chatTab} aiLabel={text.aiTab} />
+              <ImageButton
+                multiple
+                disabled={chatLoading}
+                onSelectMultiple={(files) => void handleSelectImages(files)}
+              />
             </div>
+            <button
+              type="button"
+              onClick={() => void handleSendChat()}
+              disabled={chatLoading || (!chatInput.trim() && chatImages.length === 0)}
+              className={cn(
+                'flex h-8.5 items-center justify-center gap-1 rounded-xl border-[1.5px] border-primary bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:opacity-50',
+                focusRingClass
+              )}
+            >
+              <span>{text.send}</span>
+              <CornerDownLeftIcon size={11} aria-hidden="true" />
+            </button>
           </div>
         </div>
-      </motion.div>
-    </AnimatePresence>
+      </footer>
+    </motion.div>
   )
 }
+
+SummaryPanel.displayName = 'SummaryPanel'
+export default SummaryPanel

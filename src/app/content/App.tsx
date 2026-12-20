@@ -10,6 +10,7 @@ import UserInfoDomain from '@/domain/UserInfo'
 import Setup from '@/app/content/views/Setup'
 import MessageListDomain from '@/domain/MessageList'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { AnimatePresence } from 'framer-motion'
 import { SummaryPanel } from '@/components/SummaryPanel'
 import { Toaster } from 'sonner'
 import DanmakuContainer from './components/DanmakuContainer'
@@ -169,7 +170,10 @@ export default function App({
 
     const handleRoomAvatarInit = async () => {
       let needsUpdate = false
-      const updatedUserInfo = { ...userInfo }
+      const updatedUserInfo = {
+        ...userInfo,
+        roomAvatars: userInfo.roomAvatars ? { ...userInfo.roomAvatars } : {}
+      }
 
       // 1. 初始化欄位
       if (updatedUserInfo.roomAvatarsEnabled === undefined) {
@@ -180,8 +184,7 @@ export default function App({
         updatedUserInfo.globalAvatar = updatedUserInfo.avatar
         needsUpdate = true
       }
-      if (!updatedUserInfo.roomAvatars) {
-        updatedUserInfo.roomAvatars = {}
+      if (!userInfo.roomAvatars) {
         needsUpdate = true
       }
 
@@ -257,12 +260,31 @@ export default function App({
     }
   }, [danmakuDomain, send])
 
+  const leaveRoomRef = useRef(leaveRoom)
   useEffect(() => {
-    window.addEventListener('beforeunload', leaveRoom)
+    leaveRoomRef.current = leaveRoom
+  })
+
+  useEffect(() => {
+    const handleUnload = () => leaveRoomRef.current()
+    window.addEventListener('beforeunload', handleUnload)
     return () => {
-      window.removeEventListener('beforeunload', leaveRoom)
+      window.removeEventListener('beforeunload', handleUnload)
     }
   }, [])
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (showSummary) {
+        setShowSummary(false)
+      } else if (appOpenStatus) {
+        send(appStatusDomain.command.UpdateOpenCommand(false))
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [showSummary, appOpenStatus, appStatusDomain, send])
 
   const [systemIsDark, setSystemIsDark] = useState(() => checkDarkMode())
 
@@ -307,26 +329,28 @@ export default function App({
             </div>
             <Footer enableAi={enableAi} isEmbed={isEmbed} />
             {notUserInfo && !isEmbed && <Setup />}
-            <Toaster
-              richColors
-              theme={themeMode}
-              offset="70px"
-              visibleToasts={1}
-              position="top-center"
-            />
           </AppMain>
         </>
       )}
-      {enableAi && showSummary && (
-        <SummaryPanel
-          key="summary-panel"
-          zIndex={getPanelZIndex('summary')}
-          onMouseDown={() => setTopPanel('summary')}
-          isEmbed={isEmbed}
-          mobilePlacement={mobilePlacement}
-          onClose={() => setShowSummary(false)}
-        />
-      )}
+      <Toaster
+        richColors
+        theme={themeMode}
+        offset="70px"
+        visibleToasts={1}
+        position="top-center"
+      />
+      <AnimatePresence>
+        {enableAi && showSummary && (
+          <SummaryPanel
+            key="summary-panel"
+            zIndex={getPanelZIndex('summary')}
+            onMouseDown={() => setTopPanel('summary')}
+            isEmbed={isEmbed}
+            mobilePlacement={mobilePlacement}
+            onClose={() => setShowSummary(false)}
+          />
+        )}
+      </AnimatePresence>
       {!buttonsHidden && !appOpenStatus && !showSummary && (
         <AppButton enableAi={enableAi} isEmbed={isEmbed} defaultPlacement={defaultPlacement} />
       )}

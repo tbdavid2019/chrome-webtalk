@@ -1,4 +1,5 @@
 import type { ApiSettings } from './apiSettingsStorage'
+import { assertSafeApiBaseUrl } from './aiClient.ts'
 
 export interface ApiModelOption {
   id: string
@@ -11,17 +12,20 @@ export const parseApiModels = (payload: unknown): ApiModelOption[] => {
   const rawModels = Array.isArray(json.data) ? json.data : Array.isArray(json.models) ? json.models : []
   return rawModels
     .filter((model: unknown): model is { id: string; name?: string } => {
-      return Boolean(model && typeof model === 'object' && 'id' in model && typeof model.id === 'string')
+      return Boolean(
+        model && typeof model === 'object' && 'id' in model && typeof model.id === 'string' && model.id.trim().length > 0
+      )
     })
-    .map((model: { id: string; name?: string }) => ({ id: model.id, name: model.name }))
+    .map((model: { id: string; name?: string }) => ({ id: model.id.trim(), name: model.name }))
     .sort((left, right) => left.id.localeCompare(right.id))
 }
 
 export const fetchApiModels = async (settings: ApiSettings): Promise<ApiModelOption[]> => {
   const apiKey = settings.apiKey.trim()
-  const baseURL = settings.apiBaseURL.trim().replace(/\/+$/, '')
+  const rawBaseURL = settings.apiBaseURL.trim()
   if (!apiKey) throw new Error('請先輸入 API Key。')
-  if (!baseURL) throw new Error('請先輸入 API Base URL。')
+  if (!rawBaseURL) throw new Error('請先輸入 API Base URL。')
+  const baseURL = assertSafeApiBaseUrl(rawBaseURL)
 
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 15_000)

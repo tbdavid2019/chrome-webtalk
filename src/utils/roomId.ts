@@ -66,7 +66,11 @@ const readPageId = (options: RoomIdentityOptions, document?: RoomDocumentLike): 
   if (explicitPageId) return explicitPageId
 
   const metaName = normalizeValue(options.metaName) || DEFAULT_META_NAME
-  const meta = document?.querySelector(`meta[name="${metaName}" i]`)
+  const escapedMetaName =
+    typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(metaName)
+      : metaName.replace(/["\\]/g, '\\$&')
+  const meta = document?.querySelector(`meta[name="${escapedMetaName}" i]`)
   return normalizeValue(meta?.getAttribute('content'))
 }
 

@@ -7,20 +7,15 @@ import { UserIcon, RefreshCwIcon, SparklesIcon } from 'lucide-react'
 import { nanoid } from 'nanoid'
 import { FC, useEffect, useState, useRef } from 'react'
 import { useRemeshDomain, useRemeshSend } from 'remesh-react'
-import Timer from '@resreq/timer'
-import ExampleImage from '@/assets/images/example.jpg'
-import PulsatingButton from '@/components/magicui/PulsatingButton'
+import { Button } from '@/components/ui/Button'
 import BlurFade from '@/components/magicui/BlurFade'
-import { motion } from 'framer-motion'
 import { Input } from '@/components/ui/Input'
 
-const mockTextList = [
-  `大衛888`,
-  `這是david888.com的研究`,
-  `台灣太左了`,
-  `試試看`,
-  `大家告訴大家`,
-  `![ExampleImage](${ExampleImage})`
+const WELCOME_MESSAGES = [
+  '嗨，歡迎來到這個網頁聊天室',
+  '你可以和同一個網站的訪客即時討論',
+  '也能切換 AI 摘要快速整理本頁重點',
+  '輸入暱稱後就能立即開始'
 ]
 
 const generateUserInfo = async (): Promise<UserInfo> => {
@@ -41,18 +36,18 @@ const generateUserInfo = async (): Promise<UserInfo> => {
   }
 }
 
-const generateMessage = async (userInfo: UserInfo): Promise<Message> => {
+const createWelcomeMessage = (userInfo: UserInfo, body: string, isLast: boolean): Message => {
   const { name: username, avatar: userAvatar, id: userId } = userInfo
   return {
     id: nanoid(),
-    body: mockTextList.shift()!,
+    body,
     sendTime: Date.now(),
     receiveTime: Date.now(),
     type: MessageType.Normal,
     userId,
-    username,
+    username: username || 'WebTalk',
     userAvatar,
-    likeUsers: mockTextList.length ? [] : [{ userId, username, userAvatar }],
+    likeUsers: isLast ? [{ userId, username: username || 'WebTalk', userAvatar }] : [],
     hateUsers: [],
     atUsers: []
   }
@@ -64,96 +59,131 @@ const Setup: FC = () => {
   const messageListDomain = useRemeshDomain(MessageListDomain())
 
   const [userInfo, setUserInfo] = useState<UserInfo>()
-  const [isEdited, setIsEdited] = useState(false)
+  const [errorHint, setErrorHint] = useState('')
   const isEditedRef = useRef(false)
+  const canStart = Boolean(userInfo?.name.trim())
 
   const handleSetup = () => {
-    if (!userInfo || !userInfo.name.trim()) return
+    if (!userInfo || !userInfo.name.trim()) {
+      setErrorHint('請先輸入暱稱再開始聊天')
+      return
+    }
+    setErrorHint('')
     send(messageListDomain.command.ClearListCommand())
-    send(userInfoDomain.command.UpdateUserInfoCommand(userInfo!))
+    send(userInfoDomain.command.UpdateUserInfoCommand({ ...userInfo, name: userInfo.name.trim() }))
   }
 
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     isEditedRef.current = true
-    setIsEdited(true)
+    setErrorHint('')
     setUserInfo((prev) => (prev ? { ...prev, name: e.target.value } : undefined))
   }
 
   const handleRandomizeAvatar = async () => {
     isEditedRef.current = true
-    setIsEdited(true)
     const newAvatar = await generateRandomAvatar(MAX_AVATAR_SIZE)
     setUserInfo((prev) => (prev ? { ...prev, avatar: newAvatar } : undefined))
   }
 
-  const createMessage = async (userInfo: UserInfo) => {
-    const message = await generateMessage(userInfo!)
-    send(messageListDomain.command.CreateItemCommand(message))
-  }
-
   useEffect(() => {
-    const timer = new Timer(
-      async () => {
-        if (timer.status !== 'stopped') {
-          const randomUser = await generateUserInfo()
-          if (!isEditedRef.current) {
-            setUserInfo(randomUser)
-          }
-          await createMessage(randomUser)
-        }
-      },
-      { delay: 2000, immediate: true, limit: mockTextList.length }
-    )
-    timer.start()
+    let active = true
+    let index = 0
+    const timers: number[] = []
+
+    const pushNext = async () => {
+      if (!active || index >= WELCOME_MESSAGES.length) return
+      const body = WELCOME_MESSAGES[index]
+      const isLast = index === WELCOME_MESSAGES.length - 1
+      index += 1
+      const randomUser = await generateUserInfo()
+      if (!active) return
+      if (!isEditedRef.current && index === 1) {
+        setUserInfo(randomUser)
+      }
+      send(messageListDomain.command.CreateItemCommand(createWelcomeMessage(randomUser, body, isLast)))
+      if (index < WELCOME_MESSAGES.length) {
+        timers.push(window.setTimeout(() => void pushNext(), 1600))
+      }
+    }
+
+    void pushNext()
     return () => {
-      timer.stop()
+      active = false
+      timers.forEach((id) => window.clearTimeout(id))
       send(messageListDomain.command.ClearListCommand())
     }
-  }, [])
+  }, [messageListDomain, send])
 
   return (
-    <div className="absolute inset-0 z-50 flex bg-background/90 backdrop-blur-md">
-      <div className="m-auto flex flex-col items-center justify-center gap-y-6 pb-24">
-        <div className="relative group cursor-pointer" onClick={handleRandomizeAvatar}>
+    <div
+      className="absolute inset-0 z-50 flex bg-background/95 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="首次使用設定"
+    >
+      <form
+        className="m-auto flex flex-col items-center justify-center gap-y-5 px-6 pb-20"
+        onSubmit={(event) => {
+          event.preventDefault()
+          handleSetup()
+        }}
+      >
+        <button
+          type="button"
+          className="relative group cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          onClick={() => void handleRandomizeAvatar()}
+          aria-label="隨機更換頭像"
+          title="隨機更換頭像"
+        >
           <BlurFade key={userInfo?.avatar} inView>
-            <Avatar className="size-20 border-2 border-border shadow-lg transition-transform hover:scale-105 rounded-full">
-              <AvatarImage src={userInfo?.avatar} className="size-full" alt="avatar" />
+            <Avatar className="size-20 border-2 border-primary dark:border-saffron shadow-xs transition-transform hover:scale-105 rounded-full">
+              <AvatarImage src={userInfo?.avatar} className="size-full" alt="目前頭像" />
               <AvatarFallback>
                 <UserIcon size={24} className="text-muted-foreground" />
               </AvatarFallback>
             </Avatar>
           </BlurFade>
-          <div className="absolute -bottom-1 -right-1 bg-background p-1 rounded-full shadow border border-border pointer-events-none group-hover:scale-110 transition-transform">
-            <RefreshCwIcon size={10} className="text-muted-foreground" />
-          </div>
-        </div>
+          <span className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-xs pointer-events-none group-hover:scale-105 transition-transform">
+            <RefreshCwIcon size={12} strokeWidth={1.8} />
+          </span>
+        </button>
 
         <div className="flex flex-col items-center gap-y-2">
-          <div className="flex items-center gap-x-2 w-60 bg-muted rounded-xl p-1.5 px-3 border border-border shadow-sm focus-within:ring-1 focus-within:ring-primary/60">
-            <span className="text-sm font-semibold text-muted-foreground/60">@</span>
+          <div className="flex items-center gap-x-2 w-64 rounded-xl border border-input bg-card px-3 py-1.5 shadow-2xs focus-within:ring-2 focus-within:ring-ring">
+            <span className="text-sm font-semibold text-muted-foreground" aria-hidden="true">
+              @
+            </span>
             <Input
               type="text"
               value={userInfo?.name || ''}
               onChange={handleNameChange}
               placeholder="輸入你的暱稱..."
-              className="border-0 shadow-none bg-transparent p-0 text-foreground font-medium focus-visible:ring-0 text-xs"
+              aria-label="暱稱"
+              aria-invalid={Boolean(errorHint)}
+              className="border-0 shadow-none bg-transparent p-0 text-foreground font-medium focus-visible:ring-0 text-sm"
               maxLength={20}
             />
           </div>
-          <p className="flex items-center gap-1 text-xs text-muted-foreground font-medium">
-            <SparklesIcon size={12} strokeWidth={1.8} className="text-primary shrink-0" />
-            <span>點擊頭像可以隨機更換頭像</span>
-          </p>
+          {errorHint ? (
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {errorHint}
+            </p>
+          ) : (
+            <p className="flex items-center gap-1 text-xs text-muted-foreground font-medium">
+              <SparklesIcon size={12} strokeWidth={1.8} className="text-primary shrink-0" aria-hidden="true" />
+              <span>點擊頭像可以隨機更換</span>
+            </p>
+          )}
         </div>
 
-        <PulsatingButton
-          onClick={handleSetup}
-          pulseColor="#C4B4D560"
-          className="text-xs font-semibold px-6 h-9 rounded-full bg-primary hover:bg-primary/95 text-primary-foreground shadow shadow-primary/30"
+        <Button
+          type="submit"
+          disabled={!canStart}
+          className="h-9 rounded-xl border-[1.5px] border-primary bg-primary px-6 text-sm font-bold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:opacity-50"
         >
-          Start chatting
-        </PulsatingButton>
-      </div>
+          開始聊天
+        </Button>
+      </form>
     </div>
   )
 }

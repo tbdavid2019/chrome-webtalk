@@ -178,14 +178,15 @@ const ChatRoomDomain = Remesh.domain({
         }
 
         const pending = get(PendingRecallQuery()).filter((item) => item.targetId !== notice.targetId)
-        if (!canRecallMessage(target, notice.sender.userId, notice.sentAt)) {
+        // Use receiver's clock so a malicious peer cannot forge sentAt to delete old messages.
+        if (!canRecallMessage(target, notice.sender.userId, Date.now())) {
           return [UpdateHLCCommand(receiveHLCEvent(get(HLCState()), notice.hlc)), PendingRecallState().new(pending)]
         }
 
         return [
           UpdateHLCCommand(receiveHLCEvent(get(HLCState()), notice.hlc)),
           PendingRecallState().new(pending),
-          messageListDomain.command.UpdateItemCommand(recallMessage(target, notice.sentAt))
+          messageListDomain.command.UpdateItemCommand(recallMessage(target, Date.now()))
         ]
       }
     })
@@ -948,8 +949,6 @@ const ChatRoomDomain = Remesh.domain({
 
                 case 'peer-sync': {
                   const selfUser = get(SelfUserQuery())
-                  const existUser = get(UserListQuery()).find((user) => user.userId === parsedMessage.sender.id)
-                  const isNewJoinUser = !existUser && selfUser && parsedMessage.joinedAt > selfUser.joinTime
                   const needSyncHistory = get(LastMessageTimeQuery()) > parsedMessage.lastMessageHLC.timestamp
 
                   return of(
@@ -965,7 +964,6 @@ const ChatRoomDomain = Remesh.domain({
                         })()
                       }
                     }),
-                    isNewJoinUser ? null : null,
                     needSyncHistory && selfUser
                       ? SendSyncHistoryMessageCommand({
                           peerId: parsedMessage.peerId,
@@ -978,6 +976,13 @@ const ChatRoomDomain = Remesh.domain({
                 case SendType.SyncHistory: {
                   return of(
                     ...parsedMessage.messages.flatMap((message) => {
+                      const existing = get(messageListDomain.query.HasItemQuery(message.id))
+                        ? get(messageListDomain.query.ItemQuery(message.id))
+                        : undefined
+                      // Never resurrect a message that is already recalled locally.
+                      if (existing && existing.type === MessageType.Normal && existing.recalledAt) {
+                        return []
+                      }
                       const pendingRecall = get(PendingRecallQuery()).find((recall) => recall.targetId === message.id)
                       return [
                         messageListDomain.command.UpsertItemCommand({
@@ -995,6 +1000,12 @@ const ChatRoomDomain = Remesh.domain({
                   return of(
                     UpdateHLCCommand(receiveHLCEvent(get(HLCState()), maxMessageHLC)),
                     ...parsedMessage.messages.flatMap((message) => {
+                      const existing = get(messageListDomain.query.HasItemQuery(message.id))
+                        ? get(messageListDomain.query.ItemQuery(message.id))
+                        : undefined
+                      if (existing && existing.type === MessageType.Normal && existing.recalledAt) {
+                        return []
+                      }
                       const pendingRecall = get(PendingRecallQuery()).find((recall) => recall.targetId === message.id)
                       return [
                         messageListDomain.command.UpsertItemCommand(denormalizeProtocolTextMessage(message)),

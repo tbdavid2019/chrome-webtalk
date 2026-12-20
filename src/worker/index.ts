@@ -7,56 +7,187 @@ interface Env {
   LLM_BASE_URL?: string
   LLM_VISION_MODEL?: string
   LLM_VISION_BASE_URL?: string
+  WEBTALK_ALLOWED_ORIGINS?: string
 }
 
 const PREVIEW_ORIGIN_PLACEHOLDER = 'https://__WEBTALK_PREVIEW_ORIGIN__'
-const VERCEL_API_HOST = 'webtalk-nine.vercel.app'
 const GUIDE_PATHS = new Set(['/', '/index.html', '/en.html'])
+const DEFAULT_TEXT_MODEL = 'openai/gpt-oss-120b'
+const DEFAULT_VISION_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct'
+const DEFAULT_BASE_URL = 'https://api.groq.com/openai/v1'
+const MAX_BODY_BYTES = 500_000
+const MAX_MESSAGES = 24
+const MAX_TOKENS_CAP = 4096
+const UPSTREAM_TIMEOUT_MS = 45_000
+const RATE_LIMIT_WINDOW_MS = 60_000
+const RATE_LIMIT_MAX_REQUESTS = 30
 
-const handleAiRequest = async (request: Request, env: Env): Promise<Response> => {
-  const origin = request.headers.get('origin') || '*'
-  const corsHeaders = {
-    'Access-Control-Allow-Origin': origin || '*',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Vary': 'Origin'
+// Best-effort per-isolate rate limiter (complements edge WAF / Cloudflare Rate Limiting rules).
+const ipBuckets = new Map<string, { count: number; resetAt: number }>()
+
+const checkRateLimit = (ip: string): boolean => {
+  const now = Date.now()
+  if (ipBuckets.size > 1000) {
+    for (const [key, bucket] of ipBuckets) {
+      if (bucket.resetAt <= now) ipBuckets.delete(key)
+    }
+  }
+  const existing = ipBuckets.get(ip)
+  if (!existing || existing.resetAt <= now) {
+    ipBuckets.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS })
+    return true
+  }
+  if (existing.count >= RATE_LIMIT_MAX_REQUESTS) return false
+  existing.count += 1
+  return true
+}
+
+const resolveAllowedOrigin = (request: Request, env: Env): string => {
+  const requestOrigin = (request.headers.get('origin') || '').trim()
+  const configured = (env.WEBTALK_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+
+  if (configured.length === 0) {
+    // Allow same-origin requests, official domain, and browser extensions by default.
+    if (!requestOrigin) return ''
+    if (requestOrigin === new URL(request.url).origin) return requestOrigin
+    if (requestOrigin === 'https://webtalk.david888.com') return requestOrigin
+    if (requestOrigin.startsWith('chrome-extension://') || requestOrigin.startsWith('moz-extension://')) {
+      return requestOrigin
+    }
+    return ''
   }
 
+  if (configured.includes('*')) return requestOrigin || '*'
+  if (requestOrigin && configured.includes(requestOrigin)) return requestOrigin
+  return ''
+}
+
+const makeCorsHeaders = (allowedOrigin: string): Record<string, string> => ({
+  ...(allowedOrigin ? { 'Access-Control-Allow-Origin': allowedOrigin } : {}),
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  Vary: 'Origin'
+})
+
+const jsonError = (
+  status: number,
+  code: string,
+  message: string,
+  headers: Record<string, string>
+): Response =>
+  new Response(JSON.stringify({ error: { code, message } }), {
+    status,
+    headers: { ...headers, 'Content-Type': 'application/json; charset=utf-8' }
+  })
+
+const isValidMessages = (messages: unknown): messages is Array<Record<string, unknown>> =>
+  Array.isArray(messages) &&
+  messages.length > 0 &&
+  messages.length <= MAX_MESSAGES &&
+  messages.every(
+    (message) =>
+      Boolean(message) &&
+      typeof message === 'object' &&
+      typeof (message as Record<string, unknown>).role === 'string' &&
+      ['system', 'user', 'assistant', 'tool'].includes(String((message as Record<string, unknown>).role))
+  )
+
+const isValidTools = (tools: unknown): boolean =>
+  tools === undefined ||
+  (Array.isArray(tools) &&
+    tools.length <= 32 &&
+    tools.every(
+      (tool) =>
+        Boolean(tool) &&
+        typeof tool === 'object' &&
+        (tool as Record<string, unknown>).type === 'function' &&
+        typeof (tool as { function?: { name?: unknown } }).function?.name === 'string'
+    ))
+
+const handleAiRequest = async (request: Request, env: Env): Promise<Response> => {
+  const allowedOrigin = resolveAllowedOrigin(request, env)
+  const corsHeaders = makeCorsHeaders(allowedOrigin)
+  const hasOriginHeader = Boolean(request.headers.get('origin'))
+
   if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: corsHeaders })
+    return new Response(null, { status: allowedOrigin ? 204 : 403, headers: corsHeaders })
+  }
+
+  if (hasOriginHeader && !allowedOrigin) {
+    return jsonError(403, 'ORIGIN_NOT_ALLOWED', 'This website is not allowed to use WebTalk AI.', corsHeaders)
   }
 
   if (request.method !== 'POST') {
-    return new Response(JSON.stringify({ error: { message: 'Only POST is supported.' } }), {
-      status: 405,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' }
-    })
+    return jsonError(405, 'METHOD_NOT_ALLOWED', 'Only POST is supported.', corsHeaders)
+  }
+
+  const clientIp = request.headers.get('cf-connecting-ip') || 'unknown'
+  if (!checkRateLimit(clientIp)) {
+    return jsonError(429, 'RATE_LIMITED', 'Too many requests. Please wait a minute and try again.', corsHeaders)
   }
 
   const apiKey = env.LLM_API_KEY?.trim()
   if (!apiKey) {
-    return proxyAiRequest(request)
+    return jsonError(503, 'AI_NOT_CONFIGURED', 'The AI service is not configured on this server.', corsHeaders)
   }
 
-  let body: any
+  const contentLength = Number(request.headers.get('content-length') || 0)
+  if (contentLength > MAX_BODY_BYTES) {
+    return jsonError(413, 'PAYLOAD_TOO_LARGE', 'The AI request is too large.', corsHeaders)
+  }
+
+  let rawBody: string
   try {
-    body = await request.json()
+    rawBody = await request.text()
   } catch {
-    return new Response(JSON.stringify({ error: { message: 'Invalid JSON request body.' } }), {
-      status: 400,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' }
-    })
+    return jsonError(400, 'INVALID_BODY', 'Failed to read request body.', corsHeaders)
   }
 
-  const route = body?.route === 'vision' ? 'vision' : 'text'
-  const defaultModel = route === 'vision' ? 'meta-llama/llama-4-scout-17b-16e-instruct' : 'openai/gpt-oss-120b'
-  const model = (route === 'vision' ? env.LLM_VISION_MODEL : env.LLM_MODEL) || body?.model || defaultModel
-  const defaultBaseURL = 'https://api.groq.com/openai/v1'
+  if (rawBody.length > MAX_BODY_BYTES) {
+    return jsonError(413, 'PAYLOAD_TOO_LARGE', 'The AI request is too large.', corsHeaders)
+  }
+
+  let body: Record<string, unknown>
+  try {
+    const parsed = JSON.parse(rawBody)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Body must be a JSON object')
+    }
+    body = parsed as Record<string, unknown>
+  } catch {
+    return jsonError(400, 'INVALID_JSON', 'Invalid JSON request body.', corsHeaders)
+  }
+
+  if (!isValidMessages(body.messages)) {
+    return jsonError(422, 'INVALID_MESSAGES', 'A valid messages array (1–24 items) is required.', corsHeaders)
+  }
+
+  if (!isValidTools(body.tools)) {
+    return jsonError(422, 'INVALID_TOOLS', 'Invalid tools definition.', corsHeaders)
+  }
+
+  const route = body.route === 'vision' ? 'vision' : 'text'
+  // Server owns model selection to prevent arbitrary model/cost abuse on the starter proxy.
+  const model =
+    route === 'vision'
+      ? env.LLM_VISION_MODEL?.trim() || DEFAULT_VISION_MODEL
+      : env.LLM_MODEL?.trim() || DEFAULT_TEXT_MODEL
   const baseURL = (
     route === 'vision'
-      ? env.LLM_VISION_BASE_URL || env.LLM_BASE_URL || defaultBaseURL
-      : env.LLM_BASE_URL || defaultBaseURL
+      ? env.LLM_VISION_BASE_URL?.trim() || env.LLM_BASE_URL?.trim() || DEFAULT_BASE_URL
+      : env.LLM_BASE_URL?.trim() || DEFAULT_BASE_URL
   ).replace(/\/+$/, '')
+
+  const requestedMaxTokens = typeof body.max_tokens === 'number' && Number.isFinite(body.max_tokens)
+    ? Math.floor(body.max_tokens)
+    : undefined
+  const maxTokens =
+    requestedMaxTokens && requestedMaxTokens > 0
+      ? Math.min(requestedMaxTokens, MAX_TOKENS_CAP)
+      : undefined
 
   try {
     const upstream = await fetch(`${baseURL}/chat/completions`, {
@@ -68,9 +199,12 @@ const handleAiRequest = async (request: Request, env: Env): Promise<Response> =>
       body: JSON.stringify({
         model,
         messages: body.messages,
-        ...(body.max_tokens ? { max_tokens: body.max_tokens } : {}),
-        ...(Array.isArray(body.tools) && body.tools.length ? { tools: body.tools, tool_choice: body.tool_choice || 'auto' } : {})
-      })
+        ...(maxTokens ? { max_tokens: maxTokens } : {}),
+        ...(Array.isArray(body.tools) && body.tools.length
+          ? { tools: body.tools, tool_choice: body.tool_choice === 'none' ? 'none' : 'auto' }
+          : {})
+      }),
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
     })
 
     const upstreamBody = await upstream.text()
@@ -82,31 +216,14 @@ const handleAiRequest = async (request: Request, env: Env): Promise<Response> =>
       }
     })
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    return new Response(JSON.stringify({ error: { message: `AI request failed (${message}).` } }), {
-      status: 502,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' }
-    })
+    const isTimeout = error instanceof Error && error.name === 'TimeoutError'
+    return jsonError(
+      isTimeout ? 504 : 502,
+      isTimeout ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNAVAILABLE',
+      isTimeout ? 'The AI provider timed out.' : 'The AI provider is unavailable.',
+      corsHeaders
+    )
   }
-}
-
-const proxyAiRequest = async (request: Request): Promise<Response> => {
-  const upstreamUrl = new URL(request.url)
-  upstreamUrl.protocol = 'https:'
-  upstreamUrl.hostname = VERCEL_API_HOST
-  upstreamUrl.port = ''
-
-  const init: RequestInit = {
-    method: request.method,
-    headers: new Headers(request.headers),
-    redirect: 'manual'
-  }
-
-  if (request.body && request.method !== 'GET' && request.method !== 'HEAD') {
-    init.body = await request.arrayBuffer()
-  }
-
-  return fetch(upstreamUrl, init)
 }
 
 const rewriteGuideOrigin = async (request: Request, response: Response): Promise<Response> => {

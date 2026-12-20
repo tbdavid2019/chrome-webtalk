@@ -477,6 +477,14 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
     })
   }
 
+const scheduleIdle = (callback: () => void) => {
+  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(callback)
+  } else {
+    window.setTimeout(callback, 0)
+  }
+}
+
   const handleInsertPageUrl = () => {
     const url = window.location.href
     if (!url) return
@@ -488,7 +496,7 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
     updateAtUserAtRecord(newMessage, start, end, 0)
     send(messageInputDomain.command.InputCommand(newMessage))
 
-    requestIdleCallback(() => {
+    scheduleIdle(() => {
       inputRef.current?.setSelectionRange(end, end)
       inputRef.current?.focus()
     })
@@ -508,7 +516,7 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
     updateAtUserAtRecord(newMessage, selectionStart, selectionEnd, 0)
     send(messageInputDomain.command.InputCommand(newMessage))
 
-    requestIdleCallback(() => {
+    scheduleIdle(() => {
       inputRef.current?.setSelectionRange(cursor, cursor)
       inputRef.current?.focus()
     })
@@ -533,7 +541,7 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
     setSearchNameKeyword('')
     setSelectedUserIndex(0)
 
-    requestIdleCallback(() => {
+    scheduleIdle(() => {
       inputRef.current?.setSelectionRange(cursor, cursor)
       inputRef.current?.focus()
     })
@@ -561,7 +569,7 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
 
       imageRecord.current.set(hash, base64)
 
-      requestIdleCallback(() => {
+      scheduleIdle(() => {
         inputRef.current?.setSelectionRange(end, end)
         inputRef.current?.focus()
       })
@@ -574,8 +582,8 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
 
   const handleInjectAtSyntax = (item: AutoCompleteItem) => {
     const atIndex = message.lastIndexOf('@', selectionEnd - 1)
-    // Determine if there is a space before @
-    const hasBeforeSpace = message.slice(atIndex - 1, atIndex) === ' '
+    // Treat start-of-input as not needing a stray leading space.
+    const hasBeforeSpace = atIndex <= 0 || message.slice(atIndex - 1, atIndex) === ' '
     const hasAfterSpace = message.slice(selectionEnd, selectionEnd + 1) === ' '
 
     const username = item.kind === 'ai' ? 'ai' : item.username
@@ -625,12 +633,15 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
               context={{ currentItemIndex: selectedUserIndex }}
               customScrollParent={scrollParentRef!}
               itemContent={(index, item) => (
-                <div
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={index === selectedUserIndex}
                   key={item.kind === 'ai' ? 'ai-assistant' : item.userId}
                   onClick={() => handleInjectAtSyntax(item)}
                   onMouseEnter={() => setSelectedUserIndex(index)}
                   className={cn(
-                    'flex cursor-pointer select-none items-center gap-x-2 rounded-md px-2 py-1.5 outline-none',
+                    'flex w-full cursor-pointer select-none items-center gap-x-2 rounded-md px-2 py-1.5 text-left outline-none',
                     {
                       'bg-accent text-accent-foreground': index === selectedUserIndex
                     }
@@ -648,7 +659,7 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
                       <div className="truncate text-xs text-muted-foreground">{item.description}</div>
                     )}
                   </div>
-                </div>
+                </button>
               )}
             ></Virtuoso>
           </ScrollArea>
@@ -753,6 +764,7 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
                 className="size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors"
                 onClick={handleInsertPageUrl}
                 title={text.insertPageLink}
+                aria-label={text.insertPageLink}
               >
                 <LinkIcon size={17} />
               </Button>
@@ -764,6 +776,7 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
                   className="size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors"
                   onClick={handleInjectAiPrompt}
                   title={text.aiInsertTitle}
+                  aria-label={text.aiInsertTitle}
                 >
                   <BotIcon size={17} />
                 </Button>

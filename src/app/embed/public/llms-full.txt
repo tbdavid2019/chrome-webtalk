@@ -7,13 +7,13 @@
 ## 1. 網站結構與公共頁面 (Public Pages & Architecture)
 
 ### 1.1 繁體中文接入指南與測試頁 (Index)
-- **URL**: `https://webtalk-nine.vercel.app/`
+- **URL**: `https://webtalk.david888.com/`
 - **Content-Type**: `text/html; charset=utf-8`
 - **目的**: 網站站長安裝與整合指南，提供 Embed 標籤複製、房間隔離策略展示、手機 RWD 效果示範與線上即時體驗。
 - **元資料標籤**: `meta[name="webtalk-page-id"]="webtalk-embed-guide-zh-Hant"`
 
 ### 1.2 English Integration Guide
-- **URL**: `https://webtalk-nine.vercel.app/en.html`
+- **URL**: `https://webtalk.david888.com/en.html`
 - **Content-Type**: `text/html; charset=utf-8`
 - **Purpose**: English document and quick-start guide for website administrators to embed WebTalk widget.
 
@@ -24,20 +24,20 @@
 WebTalk Embed 提供兩種打包構建版本，站長可透過 `<script>` 標籤直接在任何 Web 頁面載入。
 
 ### 2.1 混合版 (Hybrid Version: Chat + AI)
-- **Script URL**: `https://webtalk-nine.vercel.app/webtalk.js`
+- **Script URL**: `https://webtalk.david888.com/webtalk.js`
 - **功能範圍**: 包含 WebRTC P2P 端對端聊天室、Dicebear 本地頭像生成、頁面內容 LLM 一鍵摘要與 AI 對話問答。
 - **典型嵌入程式碼**:
 ```html
 <script
   async
-  src="https://webtalk-nine.vercel.app/webtalk.js"
+  src="https://webtalk.david888.com/webtalk.js"
   data-webtalk-scope="origin"
-  data-webtalk-ai-endpoint="https://webtalk-nine.vercel.app/api/webtalk/ai"
+  data-webtalk-ai-endpoint="https://webtalk.david888.com/api/webtalk/ai"
 ></script>
 ```
 
 ### 2.2 純聊天版 (Chat-Only Version)
-- **Script URL**: `https://webtalk-nine.vercel.app/webtalk-chat.js`
+- **Script URL**: `https://webtalk.david888.com/webtalk-chat.js`
 - **功能範圍**: 僅包含純 WebRTC P2P 聊天室與 Dicebear 本地頭像，不發送任何 AI Proxy 請求，適合純通訊場景。
 
 ### 2.3 HTML data-* 配置參數 (Configuration Attributes)
@@ -61,7 +61,7 @@ WebTalk 部署於 Vercel 之 Serverless AI 代理端點。
 
 ### 3.1 AI Chat & Summary Endpoint (`POST /api/webtalk/ai`)
 
-- **URL**: `https://webtalk-nine.vercel.app/api/webtalk/ai`
+- **URL**: `https://webtalk.david888.com/api/webtalk/ai`
 - **HTTP Method**: `POST`
 - **Content-Type**: `application/json`
 - **CORS 支持**: 支援跨網域請求 (`Access-Control-Allow-Origin: *` 或經環境變數設定之域名)。

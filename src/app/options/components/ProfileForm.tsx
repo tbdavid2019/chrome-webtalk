@@ -66,7 +66,7 @@ const formSchema = v.object({
   avatar: v.pipe(
     v.string(),
     v.notLength(0, 'Please select your avatar. / 請選擇頭像'),
-    v.maxBytes(8 * 1024, `Your avatar cannot exceed 8kb. / 頭像檔案不可超過 8KB`)
+    v.maxBytes(256 * 1024, '頭像檔案不可超過 256KB')
   ),
   language: v.pipe(
     v.string(),
@@ -127,6 +127,7 @@ const ProfileForm: FC = () => {
   }, [userInfo, form])
 
   const text = getUiText(form.watch('language'))
+  const notificationEnabled = form.watch('notificationEnabled')
 
   const handleSubmit = (userInfo: UserInfo) => {
     const updated = { ...userInfo }
@@ -156,7 +157,7 @@ const ProfileForm: FC = () => {
       <form
         onSubmit={form.handleSubmit(handleSubmit)}
         autoComplete="off"
-        className="relative w-[450px] space-y-8 p-14 pt-20"
+        className="relative w-full max-w-[460px] space-y-8 p-6 sm:p-10 pt-20"
       >
         <FormField
           control={form.control}
@@ -621,7 +622,7 @@ const ProfileForm: FC = () => {
               />
               <FormControl className="pl-6">
                 <RadioGroup
-                  disabled={!form.getValues('notificationEnabled')}
+                  disabled={!notificationEnabled}
                   className="flex gap-x-4"
                   onValueChange={field.onChange}
                   value={field.value}
@@ -631,7 +632,7 @@ const ProfileForm: FC = () => {
                     <Label
                       className={cn(
                         'cursor-pointer',
-                        !form.getValues('notificationEnabled') && 'cursor-not-allowed opacity-50'
+                        !notificationEnabled && 'cursor-not-allowed opacity-50'
                       )}
                       htmlFor="all"
                     >
@@ -643,7 +644,7 @@ const ProfileForm: FC = () => {
                     <Label
                       className={cn(
                         'cursor-pointer',
-                        !form.getValues('notificationEnabled') && 'cursor-not-allowed opacity-50'
+                        !notificationEnabled && 'cursor-not-allowed opacity-50'
                       )}
                       htmlFor="at"
                     >

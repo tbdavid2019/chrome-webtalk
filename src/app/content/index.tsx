@@ -24,7 +24,6 @@ import '@/assets/styles/overlay.css'
 import '@/assets/styles/tailwind.css'
 
 import NotificationDomain from '@/domain/Notification'
-import AppStatusDomain from '@/domain/AppStatus'
 import { createElement } from '@/utils'
 import { browser } from 'wxt/browser'
 import { configurePlatform } from '@/platform'
@@ -57,13 +56,17 @@ export default defineContentScript({
 
     configurePlatform(createExtensionPlatform())
 
-    // 🌈 初始化 CSS 變數
-    window.CSS.registerProperty({
-      name: '--shimmer-angle',
-      syntax: '<angle>',
-      inherits: false,
-      initialValue: '0deg'
-    })
+    // 🌈 初始化 CSS 變數（重複注入時避免 InvalidModificationError）
+    try {
+      window.CSS?.registerProperty?.({
+        name: '--shimmer-angle',
+        syntax: '<angle>',
+        inherits: false,
+        initialValue: '0deg'
+      })
+    } catch {
+      // Property is already registered in this document.
+    }
 
     // 🧠 初始化 Remesh Store
     const store = Remesh.store({

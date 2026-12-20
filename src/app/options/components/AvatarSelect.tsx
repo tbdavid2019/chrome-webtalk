@@ -40,9 +40,18 @@ const AvatarSelect = React.forwardRef<HTMLInputElement, AvatarSelectProps>(
     return (
       <Label className="contents">
         <Avatar
-          tabIndex={disabled ? -1 : 1}
+          tabIndex={disabled ? -1 : 0}
+          role="button"
+          aria-label="選擇頭像圖片"
+          onKeyDown={(event) => {
+            if (disabled) return
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              event.currentTarget.nextElementSibling?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+            }
+          }}
           className={cn(
-            'group h-24 w-24 cursor-pointer border-4 border-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+            'group h-24 w-24 cursor-pointer border-4 border-card shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
             {
               'cursor-not-allowed': disabled,
               'opacity-50': disabled

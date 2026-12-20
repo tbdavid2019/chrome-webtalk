@@ -15,8 +15,8 @@ const MessageList: FC<MessageListProps> = ({ children }) => {
   if (!children || children.length === 0) {
     return (
       <div className="flex size-full items-center justify-center bg-background px-4 py-8">
-        <div className="my-auto flex w-full max-w-[310px] flex-col items-center justify-center gap-y-3.5 rounded-2xl border-[1.5px] border-[#d6bc7c] border-l-4 border-l-[#a9471d] bg-[#faefd4]/85 p-7 text-center shadow-[0_8px_22px_rgba(79,58,14,0.08)] dark:border-[#2b4a6b] dark:border-l-4 dark:border-l-[#ffb010] dark:bg-[#13273c] dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
-          <div className="flex size-11 items-center justify-center rounded-xl border-2 border-[#17324d] bg-[#ffb010] text-[#2b251a] shadow-[0_2px_0_#17324d] dark:border-[#ffb010] dark:bg-[#ffb010] dark:text-[#0b1826]">
+        <div className="my-auto flex w-full max-w-[310px] flex-col items-center justify-center gap-y-3.5 rounded-2xl border-[1.5px] border-border bg-muted/60 p-7 text-center shadow-xs dark:bg-card">
+          <div className="flex size-11 items-center justify-center rounded-xl border-2 border-primary bg-saffron text-ink dark:border-saffron dark:text-deep-blue-dark">
             <SparklesIcon className="size-5 stroke-[1.8]" />
           </div>
           <div className="space-y-1">

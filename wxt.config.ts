@@ -31,8 +31,9 @@ export default defineConfig({
       },
       web_accessible_resources: [
         {
-          resources: ['history.html', 'options.html', 'fonts/*.woff2'],
-          matches: ['<all_urls>']
+          resources: ['fonts/*.woff2'],
+          use_dynamic_url: true,
+          matches: ['https://*/*']
         }
       ]
     }

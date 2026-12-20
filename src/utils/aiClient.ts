@@ -1,9 +1,11 @@
 import { getPlatform } from '../platform/index.ts'
 import { loadApiSettings, type ApiSettings } from './apiSettingsStorage.ts'
+import type { ApiProvider } from './apiProviders.ts'
 import type { AiToolDefinition } from './webmcp.ts'
 import { DEFAULT_AI_PROXY_ENDPOINT } from '../constants/apiDefaults.ts'
 
 export interface AiApiConfig {
+  provider: ApiProvider
   apiKey: string
   baseURL: string
   model: string
@@ -46,10 +48,37 @@ export interface AiCompletionResult {
   toolCalls: AiToolCall[]
 }
 
+const DEFAULT_TIMEOUT_MS = 45_000
+
+export const assertSafeApiBaseUrl = (rawUrl: string): string => {
+  const normalized = rawUrl
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/chat\/completions$/i, '')
+    .replace(/\/models$/i, '')
+    .replace(/\/+$/, '')
+
+  let parsed: URL
+  try {
+    parsed = new URL(normalized)
+  } catch {
+    throw new Error('API Base URL 格式不正確，請輸入完整的 https:// 網址。')
+  }
+
+  const isLocalhost =
+    parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]'
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocalhost)) {
+    throw new Error('為了保護 API Key，API Base URL 必須使用 HTTPS（或本機 localhost / 127.0.0.1）。')
+  }
+
+  return normalized
+}
+
 export const loadAiApiConfig = async (): Promise<AiApiConfig> => {
   const platformAi = getPlatform().ai
   if (platformAi.mode === 'proxy') {
     return {
+      provider: 'groq',
       apiKey: '',
       baseURL: platformAi.endpoint,
       model: platformAi.model,
@@ -60,6 +89,7 @@ export const loadAiApiConfig = async (): Promise<AiApiConfig> => {
   const settings = await loadApiSettings()
 
   return {
+    provider: settings.provider,
     apiKey: String(settings.apiKey || '').trim(),
     baseURL: String(settings.apiBaseURL || platformAi.endpoint).trim(),
     model: String(settings.apiModelName || platformAi.model).trim(),
@@ -69,6 +99,7 @@ export const loadAiApiConfig = async (): Promise<AiApiConfig> => {
 
 export const requestAiCompletion = async (input: {
   messages: AiChatMessage[]
+  provider?: ApiProvider
   apiKey?: string
   baseURL?: string
   model?: string
@@ -77,35 +108,65 @@ export const requestAiCompletion = async (input: {
   tools?: AiToolDefinition[]
   maxTokens?: number
   signal?: AbortSignal
+  timeoutMs?: number
 }): Promise<AiCompletionResult> => {
   const stored = await loadAiApiConfig()
+  const provider = input.provider ?? stored.provider
   const rawApiKey = (input.apiKey ?? stored.apiKey).trim()
   const isPlatformProxy = getPlatform().ai.mode === 'proxy'
-  const isStarterProxy = !isPlatformProxy && !rawApiKey
+  const isStarterProxy = !isPlatformProxy && provider === 'groq' && !rawApiKey
   const isProxy = isPlatformProxy || isStarterProxy
+
+  if (!isProxy && !rawApiKey) {
+    throw new Error('請先設定此 AI 供應商的 API Key（僅 Groq 支援免 Key 免費入門額度）。')
+  }
+
   const apiKey = isProxy ? '' : rawApiKey
-  const defaultBaseURL = isStarterProxy ? DEFAULT_AI_PROXY_ENDPOINT : stored.baseURL
-  const rawBaseURL = (input.baseURL || defaultBaseURL).trim()
-  const baseURL = rawBaseURL.replace(/\/+$/, '').replace(/\/models$/i, '').replace(/\/+$/, '')
+  const endpoint = isStarterProxy
+    ? DEFAULT_AI_PROXY_ENDPOINT
+    : isPlatformProxy
+      ? assertSafeApiBaseUrl(input.baseURL || stored.baseURL)
+      : `${assertSafeApiBaseUrl(input.baseURL || stored.baseURL)}/chat/completions`
+
   const preferredTextModel = (input.model || stored.model).trim()
   const preferredVisionModel = (input.visionModel || stored.visionModel).trim()
   const model = input.route === 'vision' ? preferredVisionModel : preferredTextModel
 
-  const response = await fetch(isProxy ? baseURL : `${baseURL}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      ...(isProxy ? {} : { Authorization: `Bearer ${apiKey}` }),
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      model,
-      messages: input.messages,
-      ...(input.maxTokens ? { max_tokens: input.maxTokens } : {}),
-      ...(input.tools?.length ? { tools: input.tools, tool_choice: 'auto' } : {}),
-      ...(isProxy && input.route ? { route: input.route } : {})
-    }),
-    signal: input.signal
-  })
+  const controller = new AbortController()
+  const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const timeout = setTimeout(() => controller.abort(new Error('Request timed out')), timeoutMs)
+  const onExternalAbort = () => controller.abort(input.signal?.reason)
+  if (input.signal) {
+    if (input.signal.aborted) controller.abort(input.signal.reason)
+    else input.signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+
+  let response: Response
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        ...(isProxy ? {} : { Authorization: `Bearer ${apiKey}` }),
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model,
+        messages: input.messages,
+        ...(input.maxTokens ? { max_tokens: input.maxTokens } : {}),
+        ...(input.tools?.length ? { tools: input.tools, tool_choice: 'auto' } : {}),
+        ...(isProxy && input.route ? { route: input.route } : {})
+      }),
+      signal: controller.signal
+    })
+  } catch (error) {
+    if (controller.signal.aborted && !input.signal?.aborted) {
+      throw new Error(`API 請求逾時（超過 ${Math.round(timeoutMs / 1000)} 秒）。`)
+    }
+    throw error
+  } finally {
+    clearTimeout(timeout)
+    input.signal?.removeEventListener('abort', onExternalAbort)
+  }
 
   const responseText = await response.text()
   let json: any
@@ -126,7 +187,10 @@ export const requestAiCompletion = async (input: {
   const content = typeof rawContent === 'string' ? rawContent.trim() : ''
   const toolCalls = Array.isArray(message?.tool_calls) ? (message.tool_calls as AiToolCall[]) : []
   if (!content && toolCalls.length === 0) {
-    const apiError = json?.error?.message || 'Unknown API Error'
+    const finishReason = json?.choices?.[0]?.finish_reason
+    const apiError =
+      json?.error?.message ||
+      (finishReason ? `模型未回傳文字內容 (finish_reason: ${finishReason})` : '模型未回傳文字內容')
     throw new Error(apiError)
   }
 
@@ -138,13 +202,15 @@ export const testAiConnection = async (settings: ApiSettings): Promise<void> => 
   const timeout = setTimeout(() => controller.abort(), 15_000)
   try {
     const result = await requestAiCompletion({
+      provider: settings.provider,
       apiKey: settings.apiKey,
       baseURL: settings.apiBaseURL,
       model: settings.apiModelName,
       visionModel: settings.apiVisionModelName,
       messages: [{ role: 'user', content: 'Reply with OK only.' }],
       maxTokens: 8,
-      signal: controller.signal
+      signal: controller.signal,
+      timeoutMs: 15_000
     })
     if (!result.content) throw new Error('API 回應沒有文字內容')
   } finally {

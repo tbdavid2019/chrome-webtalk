@@ -200,6 +200,7 @@ const AppButton: FC<AppButtonProps> = ({
               isLeft ? '-right-2.5' : '-left-2.5'
             )}
             title="隱藏懸浮按鈕"
+            aria-label="隱藏懸浮按鈕"
           >
             <XIcon size={10} />
           </motion.button>
@@ -223,6 +224,7 @@ const AppButton: FC<AppButtonProps> = ({
           buttonShapeClass
         )}
         title="聊天室"
+        aria-label="開啟聊天室"
       >
         <AnimatePresence>
           {hasUnreadQuery && (
@@ -236,8 +238,8 @@ const AppButton: FC<AppButtonProps> = ({
                 isLeft ? '-left-1' : '-right-1'
               )}
             >
-              <span className="absolute inline-flex size-full animate-ping rounded-full opacity-75 bg-orange-400"></span>
-              <span className="relative inline-flex size-2 rounded-full bg-orange-500"></span>
+              <span className="absolute inline-flex size-full animate-ping rounded-full opacity-75 bg-saffron"></span>
+              <span className="relative inline-flex size-2 rounded-full bg-clay"></span>
             </motion.div>
           )}
         </AnimatePresence>
@@ -253,6 +255,7 @@ const AppButton: FC<AppButtonProps> = ({
             buttonShapeClass
           )}
           title="網頁摘要與對話"
+          aria-label="開啟網頁摘要與對話"
         >
           <SparklesIcon size={19} strokeWidth={2} className="relative z-20 text-secondary-foreground" />
         </Button>
@@ -266,6 +269,7 @@ const AppButton: FC<AppButtonProps> = ({
           buttonShapeClass
         )}
         title="切換主題"
+        aria-label="切換深淺色主題"
       >
         {isDarkMode ? <SunIcon size={16} /> : <MoonIcon size={16} />}
       </Button>
@@ -298,6 +302,7 @@ const AppButton: FC<AppButtonProps> = ({
             buttonShapeClass
           )}
           title="設定"
+          aria-label="開啟設定"
         >
           <SettingsIcon size={16} />
         </Button>

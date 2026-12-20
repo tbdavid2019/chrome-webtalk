@@ -1,4 +1,3 @@
-import Meteors from '@/components/magicui/Meteors'
 import { FC, ReactNode } from 'react'
 
 export interface LayoutProps {
@@ -7,11 +6,9 @@ export interface LayoutProps {
 
 const Layout: FC<LayoutProps> = ({ children }) => {
   return (
-    <div className={`h-screen w-screen bg-background text-foreground bg-[url(@/assets/images/texture.png)] font-sans`}>
-      <div className="fixed left-0 top-0 h-full w-screen overflow-hidden">
-        <Meteors number={30} />
-      </div>
-      <div className="relative z-10 min-h-screen min-w-screen">{children}</div>
+    <div className="relative min-h-screen w-full bg-background text-foreground font-sans">
+      <div className="fixed inset-x-0 top-0 z-20 h-[3px] bg-saffron" aria-hidden="true" />
+      <div className="relative z-10 min-h-screen w-full">{children}</div>
     </div>
   )
 }

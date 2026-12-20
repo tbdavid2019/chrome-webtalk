@@ -38,14 +38,15 @@ export default function WebMcpToolsPanel() {
   const [expanded, setExpanded] = useState(false)
   const [state, setState] = useState<WebMcpPanelState>({ status: 'loading', tools: [] })
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (isActive: () => boolean = () => true) => {
     if (!isWebMcpAvailable()) {
-      setState({ status: 'unsupported', tools: [] })
+      if (isActive()) setState({ status: 'unsupported', tools: [] })
       return
     }
 
-    setState((previous) => ({ ...previous, status: 'loading' }))
+    if (isActive()) setState((previous) => ({ ...previous, status: 'loading' }))
     const registry = await getWebMcpTools()
+    if (!isActive()) return
     setState({
       status: 'ready',
       tools: [...registry.handles.values()].map(({ tool }) => tool)
@@ -56,7 +57,7 @@ export default function WebMcpToolsPanel() {
     let active = true
     const load = async () => {
       if (!active) return
-      await refresh()
+      await refresh(() => active)
     }
 
     void load()
@@ -86,13 +87,17 @@ export default function WebMcpToolsPanel() {
         <WrenchIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <button
           type="button"
-          className="min-w-0 flex-1 text-left"
+          className="flex min-w-0 flex-1 items-center justify-between gap-1.5 text-left"
           onClick={() => setExpanded((value) => !value)}
           aria-expanded={expanded}
         >
-          <div className="truncate text-xs text-muted-foreground" aria-live="polite">
+          <span className="truncate text-xs text-muted-foreground" aria-live="polite">
             WebMCP · {statusLabel}
-          </div>
+          </span>
+          <ChevronDown
+            className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')}
+            aria-hidden="true"
+          />
         </button>
         <button
           type="button"
@@ -103,10 +108,6 @@ export default function WebMcpToolsPanel() {
         >
           <RefreshCwIcon className={cn('size-3', state.status === 'loading' && 'animate-spin')} aria-hidden="true" />
         </button>
-        <ChevronDown
-          className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')}
-          aria-hidden="true"
-        />
       </div>
 
       {expanded && (

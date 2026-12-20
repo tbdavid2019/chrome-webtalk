@@ -6,9 +6,16 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-worker-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   deploy:
-    name: Build & Deploy Worker
+    name: Verify, Build & Deploy Worker
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -17,7 +24,7 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: latest
+          version: '10.12.4'
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -26,10 +33,16 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts --config.minimum-release-age=0
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Prepare WXT types
         run: pnpm wxt prepare
+
+      - name: Typecheck
+        run: pnpm check
+
+      - name: Unit tests
+        run: pnpm test
 
       - name: Build & Deploy Worker
         run: pnpm run deploy:worker:preview
