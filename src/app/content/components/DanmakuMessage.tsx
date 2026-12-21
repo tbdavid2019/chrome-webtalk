@@ -20,7 +20,7 @@ const DanmakuMessage: FC<PromptItemProps> = ({ data, className, onClick, onMouse
       onMouseLeave={onMouseLeave}
       onClick={onClick}
       className={cn(
-        'flex justify-center pointer-events-auto visible gap-x-2 border border-saffron/60 px-2.5 py-0.5 rounded-full bg-deep-blue-dark/85 text-base font-medium text-warm-cream shadow-md backdrop-blur-md hover:bg-deep-blue-dark',
+        'flex justify-center pointer-events-auto visible gap-x-2 border border-saffron/60 px-2.5 py-0.5 rounded-full bg-deep-blue-dark/85 text-base font-medium text-warm-cream shadow-md backdrop-blur-md hover:bg-deep-blue-dark transition-none',
         className
       )}
     >

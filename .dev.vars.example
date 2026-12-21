@@ -32,11 +32,17 @@ LLM_VISION_BASE_URL=https://api.groq.com/openai/v1
 # LLM_FALLBACK_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
 # LLM_FALLBACK_VISION_MODEL=gemini-2.5-flash
 # LLM_FALLBACK_VISION_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+# 設為 true 時可優先使用 LLM_FALLBACK_* 作為主要端點，異常時切換回 LLM_API_KEY
+# LLM_PREFER_FALLBACK=false
 
 # ------------------------------------------------------------------------------
-# CORS 允許來源白名單（選填）
+# CORS 允許來源與頻率限制（選填）
 # ------------------------------------------------------------------------------
 # 逗號分隔。未設定時預設僅允許：同源、https://webtalk.david888.com 及瀏覽器擴充套件來源。
 # ⚠️ 一旦手動設定此變數，務必一併包含正式上架的 Chrome Web Store 擴充套件 ID：
 #    chrome-extension://hhhdloelamldfadfobnhdhpfmbbdppdb
 # WEBTALK_ALLOWED_ORIGINS=https://webtalk.david888.com,chrome-extension://hhhdloelamldfadfobnhdhpfmbbdppdb
+
+# 單一 IP 呼叫頻率限制（預設每分鐘 10 次、每天 50 次）
+# RATE_LIMIT_PER_MINUTE=10
+# RATE_LIMIT_PER_DAY=50

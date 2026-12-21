@@ -18,8 +18,9 @@ Cloudflare Worker 提供正式網域 **`https://webtalk.david888.com`** 的 Embe
 - Cloudflare Worker Secrets / Vars（本機開發請複製 `.dev.vars.example` 為 `.dev.vars`；打包擴充套件 `.env.example` **不含**這些後端變數）：
   - `LLM_API_KEY`（透過 `wrangler secret put LLM_API_KEY` 設定；若主/備援金鑰皆未設定，`/api/webtalk/ai` 會回傳 `503 AI_NOT_CONFIGURED`）。
   - 選用主要參數：`LLM_MODEL`、`LLM_BASE_URL`、`LLM_VISION_MODEL`、`LLM_VISION_BASE_URL`。
-  - 選用備援 Failover 參數：`LLM_FALLBACK_API_KEY`（建議用 `wrangler secret put LLM_FALLBACK_API_KEY`）、`LLM_FALLBACK_MODEL`、`LLM_FALLBACK_BASE_URL`、`LLM_FALLBACK_VISION_MODEL`、`LLM_FALLBACK_VISION_BASE_URL`。當 Primary 回傳 `402` / `429` / `5xx`、逾時或網路錯誤時會自動切換（單次逾時收斂為 20 秒以符合前端 45 秒上限；自訂 `LLM_FALLBACK_BASE_URL` 時必須同時設定 `LLM_FALLBACK_MODEL`）。
-  - 選用 CORS 白名單：`WEBTALK_ALLOWED_ORIGINS`（逗號分隔）。未設定時預設允許同源、`https://webtalk.david888.com` 與瀏覽器擴充套件來源；**手動設定時務必包含正式 Chrome Web Store ID**：`chrome-extension://hhhdloelamldfadfobnhdhpfmbbdppdb`。
+  - 選用備援 Failover 參數：`LLM_FALLBACK_API_KEY`（建議用 `wrangler secret put LLM_FALLBACK_API_KEY`）、`LLM_FALLBACK_MODEL`、`LLM_FALLBACK_BASE_URL`、`LLM_FALLBACK_VISION_MODEL`、`LLM_FALLBACK_VISION_BASE_URL`、`LLM_PREFER_FALLBACK`（設為 `"true"` 時優先走 `LLM_FALLBACK_*`，失敗才退回 `LLM_API_KEY`）。當優先目標回傳 `402` / `429` / `5xx`、逾時或網路錯誤時會自動切換（單次逾時收斂為 20 秒以符合前端 45 秒上限；自訂 `LLM_FALLBACK_BASE_URL` 時必須同時設定 `LLM_FALLBACK_MODEL`）。
+  - 選用 CORS 白名單：`WEBTALK_ALLOWED_ORIGINS`（逗號分隔，支援 `https://*.david888.com` 等子網域萬用字元）。未設定時預設允許同源、`https://webtalk.david888.com` 與瀏覽器擴充套件來源；**手動設定時務必包含正式 Chrome Web Store ID**：`chrome-extension://hhhdloelamldfadfobnhdhpfmbbdppdb`。目前的 `wrangler.jsonc` `vars` 已明確白名單開放 `https://david888.com`、`https://*.david888.com`、WebTalk 及小濃縮擴充套件。
+  - 選用頻率限制：`RATE_LIMIT_PER_MINUTE`（預設 `10`）與 `RATE_LIMIT_PER_DAY`（預設 `50`），採記憶體 + Cloudflare Edge Cache 混合計數（零額外綁定）。
 
 ## 環境設定檔職責分工
 

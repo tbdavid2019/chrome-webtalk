@@ -38,6 +38,19 @@ WebTalk Embed 有純聊天 `webtalk-chat.js` 與含 AI 摘要／對話的 `webta
 
 ## 🆕 近期更新
 
+- 🔀 **AI 代理優先順位切換為 GLSoft Primary + Groq Fallback (v2.12.4)**：
+  - Worker 新增 `LLM_PREFER_FALLBACK` 切換旗標（於 `wrangler.jsonc` 啟用），在保留原有 Groq `LLM_API_KEY` Secret 的前提下以 `https://llm.glsoft.ai/v1`（`group/lite`）作為 Primary，異常時自動切換回 Groq；未新增 Chrome 權限。
+
+- 🔐 **Worker CORS 精準白名單與雙 LLM Failover 部署 (v2.12.3)**：
+  - `https://webtalk.david888.com/api/webtalk/ai` 支援子網域萬用字元（`https://*.david888.com`）並收斂 `WEBTALK_ALLOWED_ORIGINS` 白名單至 `david888.com`、`*.david888.com`、WebTalk 與「小濃縮」Extension ID；保留原有 Groq 作為主要 LLM，並設定 `https://llm.glsoft.ai/v1`（`group/lite`）作為 Failover 備援。未新增 Chrome 權限。
+
+- 🛡️ **AI 代理單 IP 每日 / 每分鐘雙層限流 (v2.12.2)**：
+  - `https://webtalk.david888.com/api/webtalk/ai` 升級為「記憶體 + Edge Cache」混合限流，預設單一 IP **每分鐘最多 10 次、每天最多 50 次**（可透過 `RATE_LIMIT_PER_MINUTE` / `RATE_LIMIT_PER_DAY` 調整），並修正自訂 `LLM_BASE_URL` 未填 `LLM_VISION_MODEL` 時改用 `LLM_MODEL` 避免誤送 Groq 模型名稱。未新增 Chrome 權限。
+
+- 🐛 **修正彈幕一閃即過、懸停提前消失與速度設定無效 (v2.12.1)**：
+  - 修正系統啟用「減少動態效果」（`prefers-reduced-motion: reduce`）時，全域 `0.05s` 轉場時間覆寫彈幕滾動動畫導致彈幕 50ms 飛過畫面的問題。
+  - 停用彈幕膠囊按鈕的顏色漸變（`transition-none`），避免 `transitionend` 冒泡提前觸發 `danmu` 結束生命週期；並修正 `setSpeed()` 改呼叫 `setDurationRange()`，加上 `ResizeObserver` 自動同步視窗縮放尺寸。未新增 Chrome 權限。
+
 - 🔄 **免費 AI 代理 Failover、連線測試修正與環境範本分離 (v2.12.0)**：
   - **Worker 備援 LLM Failover**：Cloudflare Worker（`https://webtalk.david888.com/api/webtalk/ai`）支援選填 `LLM_FALLBACK_API_KEY` / `LLM_FALLBACK_MODEL` / `LLM_FALLBACK_BASE_URL` / `LLM_FALLBACK_VISION_*`；主要供應商遇 `402` / `429` / `5xx`、逾時或網路異常時自動切換備援，擴充套件維持零金鑰打包且無需重新上架即可替換後端模型。
   - **修正推理模型測試誤報**：`testAiConnection()` 的 `maxTokens` 由 `8` 提高至 `128`，避免 `openai/gpt-oss-120b` 等推理模型把 token 耗盡在 `reasoning` 欄位而誤報「模型未回傳文字內容」。

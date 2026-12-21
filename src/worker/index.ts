@@ -13,6 +13,13 @@ interface Env {
   LLM_FALLBACK_VISION_MODEL?: string
   LLM_FALLBACK_VISION_BASE_URL?: string
   WEBTALK_ALLOWED_ORIGINS?: string
+  RATE_LIMIT_PER_MINUTE?: string
+  RATE_LIMIT_PER_DAY?: string
+  LLM_PREFER_FALLBACK?: string
+}
+
+interface WorkerExecutionContext {
+  waitUntil?: (promise: Promise<unknown>) => void
 }
 
 interface UpstreamTarget {
@@ -20,6 +27,17 @@ interface UpstreamTarget {
   apiKey: string
   model: string
   baseURL: string
+}
+
+interface RateLimitBucket {
+  count: number
+  resetAt: number
+}
+
+interface RateLimitResult {
+  allowed: boolean
+  retryAfterSeconds?: number
+  message?: string
 }
 
 const PREVIEW_ORIGIN_PLACEHOLDER = 'https://__WEBTALK_PREVIEW_ORIGIN__'
@@ -32,25 +50,34 @@ const MAX_MESSAGES = 24
 const MAX_TOKENS_CAP = 4096
 const UPSTREAM_TIMEOUT_MS = 45_000
 const UPSTREAM_FAILOVER_TIMEOUT_MS = 20_000
-const RATE_LIMIT_WINDOW_MS = 60_000
-const RATE_LIMIT_MAX_REQUESTS = 30
+const RATE_LIMIT_MINUTE_WINDOW_MS = 60_000
+const RATE_LIMIT_DAY_WINDOW_MS = 86_400_000
+const DEFAULT_RATE_LIMIT_PER_MINUTE = 10
+const DEFAULT_RATE_LIMIT_PER_DAY = 50
 
 const isRetryableUpstreamStatus = (status: number): boolean =>
   status === 402 || status === 429 || status >= 500
+
+const resolvePositiveInt = (raw: string | undefined, fallback: number): number => {
+  const parsed = Number(raw)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
+}
 
 const resolveUpstreamTargets = (env: Env, route: 'text' | 'vision'): UpstreamTarget[] => {
   const targets: UpstreamTarget[] = []
 
   const primaryApiKey = env.LLM_API_KEY?.trim()
   if (primaryApiKey) {
+    const customBaseURL = env.LLM_BASE_URL?.trim() || ''
+    const customModel = env.LLM_MODEL?.trim() || ''
     const model =
       route === 'vision'
-        ? env.LLM_VISION_MODEL?.trim() || DEFAULT_VISION_MODEL
-        : env.LLM_MODEL?.trim() || DEFAULT_TEXT_MODEL
+        ? env.LLM_VISION_MODEL?.trim() || (customBaseURL ? customModel : '') || DEFAULT_VISION_MODEL
+        : customModel || DEFAULT_TEXT_MODEL
     const baseURL = (
       route === 'vision'
-        ? env.LLM_VISION_BASE_URL?.trim() || env.LLM_BASE_URL?.trim() || DEFAULT_BASE_URL
-        : env.LLM_BASE_URL?.trim() || DEFAULT_BASE_URL
+        ? env.LLM_VISION_BASE_URL?.trim() || customBaseURL || DEFAULT_BASE_URL
+        : customBaseURL || DEFAULT_BASE_URL
     ).replace(/\/+$/, '')
     targets.push({ name: 'primary', apiKey: primaryApiKey, model, baseURL })
   }
@@ -79,40 +106,193 @@ const resolveUpstreamTargets = (env: Env, route: 'text' | 'vision'): UpstreamTar
     }
   }
 
+  if (env.LLM_PREFER_FALLBACK?.trim().toLowerCase() === 'true' && targets.length > 1) {
+    targets.reverse()
+  }
+
   return targets
 }
 
-// Best-effort per-isolate rate limiter (complements edge WAF / Cloudflare Rate Limiting rules).
-const ipBuckets = new Map<string, { count: number; resetAt: number }>()
+// Per-isolate memory + Cloudflare Cache API hybrid rate limiter (zero external bindings).
+const ipBuckets = new Map<string, RateLimitBucket>()
 
-const checkRateLimit = (ip: string): boolean => {
+const getEdgeRateLimitCache = (): Cache | null => {
+  try {
+    const cacheStorage = (globalThis as { caches?: { default?: Cache } }).caches
+    return cacheStorage?.default ?? null
+  } catch {
+    return null
+  }
+}
+
+const makeCacheRequest = (scope: 'min' | 'day', ip: string): Request =>
+  new Request(`https://rate-limit.webtalk.internal/v1/${scope}/${encodeURIComponent(ip)}`, {
+    method: 'GET'
+  })
+
+const readBucket = async (
+  cache: Cache | null,
+  scope: 'min' | 'day',
+  ip: string,
+  now: number
+): Promise<RateLimitBucket | null> => {
+  const memKey = `${scope}:${ip}`
+  const memBucket = ipBuckets.get(memKey)
+  const activeMem = memBucket && memBucket.resetAt > now ? memBucket : null
+
+  if (!cache) return activeMem
+
+  try {
+    const cached = await cache.match(makeCacheRequest(scope, ip))
+    if (!cached) return activeMem
+    const parsed = (await cached.json()) as Partial<RateLimitBucket>
+    if (
+      typeof parsed?.count === 'number' &&
+      typeof parsed?.resetAt === 'number' &&
+      parsed.resetAt > now
+    ) {
+      if (!activeMem || parsed.count > activeMem.count) {
+        const synced = { count: parsed.count, resetAt: parsed.resetAt }
+        ipBuckets.set(memKey, synced)
+        return synced
+      }
+    }
+  } catch {
+    // Fall back to in-memory counter if Cache API fails.
+  }
+  return activeMem
+}
+
+const writeBucket = async (
+  cache: Cache | null,
+  scope: 'min' | 'day',
+  ip: string,
+  bucket: RateLimitBucket,
+  now: number
+): Promise<void> => {
+  ipBuckets.set(`${scope}:${ip}`, bucket)
+  if (!cache) return
+
+  const ttlSeconds = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))
+  try {
+    await cache.put(
+      makeCacheRequest(scope, ip),
+      new Response(JSON.stringify(bucket), {
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': `public, max-age=${ttlSeconds}`
+        }
+      })
+    )
+  } catch {
+    // Ignore transient Cache API write errors.
+  }
+}
+
+const checkRateLimit = async (
+  ip: string,
+  env: Env,
+  ctx?: WorkerExecutionContext
+): Promise<RateLimitResult> => {
   const now = Date.now()
-  if (ipBuckets.size > 1000) {
+  if (ipBuckets.size > 2000) {
     for (const [key, bucket] of ipBuckets) {
       if (bucket.resetAt <= now) ipBuckets.delete(key)
     }
   }
-  const existing = ipBuckets.get(ip)
-  if (!existing || existing.resetAt <= now) {
-    ipBuckets.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS })
-    return true
+
+  const maxPerMinute = resolvePositiveInt(env.RATE_LIMIT_PER_MINUTE, DEFAULT_RATE_LIMIT_PER_MINUTE)
+  const maxPerDay = resolvePositiveInt(env.RATE_LIMIT_PER_DAY, DEFAULT_RATE_LIMIT_PER_DAY)
+  const cache = getEdgeRateLimitCache()
+
+  const [minuteBucket, dayBucket] = await Promise.all([
+    readBucket(cache, 'min', ip, now),
+    readBucket(cache, 'day', ip, now)
+  ])
+
+  if (minuteBucket && minuteBucket.count >= maxPerMinute) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((minuteBucket.resetAt - now) / 1000)),
+      message: `Too many requests. Limit is ${maxPerMinute} requests per minute per IP.`
+    }
   }
-  if (existing.count >= RATE_LIMIT_MAX_REQUESTS) return false
-  existing.count += 1
-  return true
+
+  if (dayBucket && dayBucket.count >= maxPerDay) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((dayBucket.resetAt - now) / 1000)),
+      message: `Daily request limit reached. Limit is ${maxPerDay} requests per day per IP.`
+    }
+  }
+
+  const nextMinute: RateLimitBucket = minuteBucket
+    ? { count: minuteBucket.count + 1, resetAt: minuteBucket.resetAt }
+    : { count: 1, resetAt: now + RATE_LIMIT_MINUTE_WINDOW_MS }
+  const nextDay: RateLimitBucket = dayBucket
+    ? { count: dayBucket.count + 1, resetAt: dayBucket.resetAt }
+    : { count: 1, resetAt: now + RATE_LIMIT_DAY_WINDOW_MS }
+
+  const writes = Promise.all([
+    writeBucket(cache, 'min', ip, nextMinute, now),
+    writeBucket(cache, 'day', ip, nextDay, now)
+  ])
+  if (ctx?.waitUntil) {
+    ctx.waitUntil(writes)
+  } else {
+    await writes
+  }
+
+  return { allowed: true }
+}
+
+const isOriginAllowedByPattern = (pattern: string, requestOrigin: string): boolean => {
+  if (pattern === '*') return true
+  if (pattern === requestOrigin) return true
+
+  let parsedOrigin: URL
+  try {
+    parsedOrigin = new URL(requestOrigin)
+  } catch {
+    return false
+  }
+
+  // Support domain wildcard patterns (`*.david888.com` or `https://*.david888.com`).
+  if (pattern.startsWith('*.')) {
+    const domain = pattern.slice(2).toLowerCase()
+    if (!domain || parsedOrigin.protocol !== 'https:') return false
+    const host = parsedOrigin.hostname.toLowerCase()
+    return host === domain || host.endsWith(`.${domain}`)
+  }
+
+  const wildcardMatch = pattern.match(/^(https?):\/\/\*\.(.+)$/i)
+  if (wildcardMatch) {
+    const [, scheme, domain] = wildcardMatch
+    const expectedProtocol = `${scheme.toLowerCase()}:`
+    const normalizedDomain = domain.toLowerCase()
+    if (parsedOrigin.protocol !== expectedProtocol) return false
+    const host = parsedOrigin.hostname.toLowerCase()
+    return host.endsWith(`.${normalizedDomain}`)
+  }
+
+  return false
 }
 
 const resolveAllowedOrigin = (request: Request, env: Env): string => {
   const requestOrigin = (request.headers.get('origin') || '').trim()
+  if (!requestOrigin) return ''
+
+  if (requestOrigin === new URL(request.url).origin) {
+    return requestOrigin
+  }
+
   const configured = (env.WEBTALK_ALLOWED_ORIGINS || '')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean)
 
   if (configured.length === 0) {
-    // Allow same-origin requests, official domain, and browser extensions by default.
-    if (!requestOrigin) return ''
-    if (requestOrigin === new URL(request.url).origin) return requestOrigin
+    // Allow official domain and browser extensions by default when no allowlist is configured.
     if (requestOrigin === 'https://webtalk.david888.com') return requestOrigin
     if (requestOrigin.startsWith('chrome-extension://') || requestOrigin.startsWith('moz-extension://')) {
       return requestOrigin
@@ -120,8 +300,9 @@ const resolveAllowedOrigin = (request: Request, env: Env): string => {
     return ''
   }
 
-  if (configured.includes('*')) return requestOrigin || '*'
-  if (requestOrigin && configured.includes(requestOrigin)) return requestOrigin
+  if (configured.some((pattern) => isOriginAllowedByPattern(pattern, requestOrigin))) {
+    return requestOrigin
+  }
   return ''
 }
 
@@ -167,7 +348,7 @@ const isValidTools = (tools: unknown): boolean =>
         typeof (tool as { function?: { name?: unknown } }).function?.name === 'string'
     ))
 
-const handleAiRequest = async (request: Request, env: Env): Promise<Response> => {
+const handleAiRequest = async (request: Request, env: Env, ctx?: WorkerExecutionContext): Promise<Response> => {
   const allowedOrigin = resolveAllowedOrigin(request, env)
   const corsHeaders = makeCorsHeaders(allowedOrigin)
   const hasOriginHeader = Boolean(request.headers.get('origin'))
@@ -185,8 +366,12 @@ const handleAiRequest = async (request: Request, env: Env): Promise<Response> =>
   }
 
   const clientIp = request.headers.get('cf-connecting-ip') || 'unknown'
-  if (!checkRateLimit(clientIp)) {
-    return jsonError(429, 'RATE_LIMITED', 'Too many requests. Please wait a minute and try again.', corsHeaders)
+  const rateLimit = await checkRateLimit(clientIp, env, ctx)
+  if (!rateLimit.allowed) {
+    return jsonError(429, 'RATE_LIMITED', rateLimit.message || 'Too many requests.', {
+      ...corsHeaders,
+      ...(rateLimit.retryAfterSeconds ? { 'Retry-After': String(rateLimit.retryAfterSeconds) } : {})
+    })
   }
 
   const contentLength = Number(request.headers.get('content-length') || 0)
@@ -315,11 +500,11 @@ const rewriteGuideOrigin = async (request: Request, response: Response): Promise
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: WorkerExecutionContext): Promise<Response> {
     const url = new URL(request.url)
 
     if (url.pathname === '/api/webtalk/ai') {
-      return handleAiRequest(request, env)
+      return handleAiRequest(request, env, ctx)
     }
 
     const response = await env.ASSETS.fetch(request)

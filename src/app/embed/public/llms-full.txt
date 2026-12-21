@@ -113,7 +113,7 @@ WebTalk 部署於 Cloudflare Worker（`https://webtalk.david888.com`）之 AI �
 - `405 Method Not Allowed` (`METHOD_NOT_ALLOWED`): 非 POST 請求。
 - `413 Payload Too Large` (`PAYLOAD_TOO_LARGE`): 請求大小超過上限 (500,000 bytes，以 UTF-8 位元組計算)。
 - `422 Unprocessable Entity` (`INVALID_MESSAGES` / `INVALID_TOOLS`): `messages` 或 `tools` 格式不正確。
-- `429 Too Many Requests` (`RATE_LIMITED`): 超過單 IP 限流（每分鐘 30 次）。
+- `429 Too Many Requests` (`RATE_LIMITED`): 超過單 IP 限流（預設每分鐘 10 次、每天 50 次）。
 - `502 Bad Gateway` (`UPSTREAM_UNAVAILABLE`): 上游 LLM API (Groq/OpenAI) 連線失敗。
 - `503 Service Unavailable` (`AI_NOT_CONFIGURED`): 服務端未配置 LLM API Key。
 - `504 Gateway Timeout` (`UPSTREAM_TIMEOUT`): 上游 LLM API 回應逾時。

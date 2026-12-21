@@ -9,11 +9,13 @@ import { LocalStorageImpl } from './Storage'
 import { AppStatus } from '../AppStatus'
 import { APP_STATUS_STORAGE_KEY } from '@/constants/config'
 import { EVENT } from '@/constants/event'
+import { DANMAKU_DURATION_RANGES, getDanmakuDurationRange, type DanmakuSpeed } from './danmakuConfig'
 
 export class Danmaku {
-  private container?: Element
+  private container?: HTMLElement
   private manager?: Manager<TextMessage>
   private roots = new Map<HTMLElement, Root>()
+  private resizeObserver?: ResizeObserver
 
   private unmountNode(node: HTMLElement | null) {
     if (!node) return
@@ -33,7 +35,7 @@ export class Danmaku {
 
   constructor() {
     this.manager = create<TextMessage>({
-      durationRange: [7000, 10000],
+      durationRange: DANMAKU_DURATION_RANGES.normal,
       plugin: {
         $createNode: (manager) => {
           if (!manager.node) return
@@ -62,17 +64,40 @@ export class Danmaku {
   }
 
   mount(container: HTMLElement) {
+    this.resizeObserver?.disconnect()
+    this.resizeObserver = undefined
     this.container = container
     this.manager!.mount(container)
     this.manager!.startPlaying()
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => {
+        if (!this.manager || !this.container) return
+        const styles = getComputedStyle(this.container)
+        const width = Number(styles.width.replace('px', ''))
+        const height = Number(styles.height.replace('px', ''))
+        if (
+          Number.isFinite(width) &&
+          Number.isFinite(height) &&
+          (width !== this.manager.container.width || height !== this.manager.container.height)
+        ) {
+          this.manager.format()
+        }
+      })
+      this.resizeObserver.observe(container)
+    }
   }
 
   unmount() {
     if (!this.container) {
       throw new Error('Danmaku not mounted')
     }
+    this.resizeObserver?.disconnect()
+    this.resizeObserver = undefined
     this.unmountAll()
+    this.manager!.stopPlaying()
     this.manager!.unmount()
+    this.container = undefined
   }
 
   push(message: TextMessage) {
@@ -97,18 +122,9 @@ export class Danmaku {
     this.manager!.clear()
   }
 
-  setSpeed(speed: 'slow' | 'normal' | 'fast') {
+  setSpeed(speed: DanmakuSpeed) {
     if (!this.manager) return
-    if (speed === 'slow') {
-      // @ts-ignore
-      this.manager.durationRange = [12000, 15000]
-    } else if (speed === 'fast') {
-      // @ts-ignore
-      this.manager.durationRange = [4000, 6000]
-    } else {
-      // @ts-ignore
-      this.manager.durationRange = [7000, 10000]
-    }
+    this.manager.setDurationRange(getDanmakuDurationRange(speed))
   }
 }
 

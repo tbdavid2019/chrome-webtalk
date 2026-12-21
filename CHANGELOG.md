@@ -1,5 +1,72 @@
 # CHANGELOG
 
+## [2.12.4] - 2026-12-21
+
+### Changed
+
+- **切換為 Primary GLSoft (`llm.glsoft.ai/v1`) + Fallback Groq**：`src/worker/index.ts` 新增選填旗標 `LLM_PREFER_FALLBACK`，於 `wrangler.jsonc` 設為 `"true"`，在不覆寫既有 Groq `LLM_API_KEY` Secret 的前提下將 `https://llm.glsoft.ai/v1`（`group/lite`）排為第一順位 Primary、既有 Groq 排為第二順位 Fallback。
+- **文件同步**：更新 `docs/deploy-cloudflare-worker.md` 與 `.dev.vars.example` 說明 `LLM_PREFER_FALLBACK`。
+
+### Added
+
+- `src/worker/index.test.ts` 新增 `LLM_PREFER_FALLBACK=true` 優先順序與故障切換測試。
+
+### Build
+
+- 版本升級至 `2.12.4`。
+- 未新增 Chrome 權限（維持 `["storage", "notifications", "tabs"]`）。
+
+## [2.12.3] - 2026-12-21
+
+### Changed
+
+- **Worker CORS 子網域萬用字元與白名單設定**：`src/worker/index.ts` 的 `resolveAllowedOrigin()` 新增支援子網域萬用字元（如 `https://*.david888.com`、`*.david888.com`），並於 `wrangler.jsonc` 設定 `WEBTALK_ALLOWED_ORIGINS` 僅開放 `https://david888.com`、`https://*.david888.com`、WebTalk（`chrome-extension://hhhdloelamldfadfobnhdhpfmbbdppdb`）與小濃縮（`chrome-extension://ilgegilcecmgnomacgjiklmhfgioekof`）。
+- **雙 LLM Provider Failover 配置（Groq Primary + GLSoft Fallback）**：保留原有 Groq `LLM_API_KEY` Secret 不動，於 `wrangler.jsonc` 設定備援端點 `LLM_FALLBACK_BASE_URL`（`https://llm.glsoft.ai/v1`）與 `LLM_FALLBACK_MODEL`（`group/lite`），並同步納入限流設定 `RATE_LIMIT_PER_MINUTE=10`、`RATE_LIMIT_PER_DAY=50`。
+
+### Added
+
+- `src/worker/index.test.ts` 新增 `WEBTALK_ALLOWED_ORIGINS` 嚴格白名單測試，驗證 `david888.com`、`*.david888.com`、兩個指定 Extension ID 放行與非預期來源／偽造網域阻擋。
+
+### Build
+
+- 版本升級至 `2.12.3`。
+- 未新增 Chrome 權限（維持 `["storage", "notifications", "tabs"]`）。
+
+## [2.12.2] - 2026-12-21
+
+### Changed
+
+- **Cloudflare Worker 每 IP 雙層限流（每分鐘 10 次 + 每天 50 次）**：`src/worker/index.ts` 將單一記憶體計數升級為「記憶體 + Cloudflare Edge Cache (`caches.default`)」混合計數器（零額外綁定）；預設限制單一 IP 每分鐘最多 `10` 次、每天最多 `50` 次，支援透過 `RATE_LIMIT_PER_MINUTE` 與 `RATE_LIMIT_PER_DAY` 調整，超限回傳 `429 RATE_LIMITED` 與 `Retry-After` 標頭。
+- **自訂主要供應商視覺模型回退**：當設定自訂 `LLM_BASE_URL` 且未指定 `LLM_VISION_MODEL` 時，視覺請求改用 `LLM_MODEL` 而非預設的 Groq 模型名稱，避免跨供應商模型名稱不相容。
+- **文件與範本同步**：更新 `src/app/embed/public/llms-full.txt`、`.dev.vars.example`、`docs/deploy-cloudflare-worker.md` 與 `README.md`。
+
+### Added
+
+- `src/worker/index.test.ts` 新增每分鐘 10 次、Edge Cache 跨實例每日 50 次限流與自訂主要供應商視覺模型回退測試。
+
+### Build
+
+- 版本升級至 `2.12.2`。
+- 未新增 Chrome 權限（維持 `["storage", "notifications", "tabs"]`）。
+
+## [2.12.1] - 2026-12-21
+
+### Fixed
+
+- **修正彈幕一閃即過問題**：在 `src/assets/styles/tailwind.css` 的 `@media (prefers-reduced-motion: reduce)` 規則中排除 `[data-danmu-container]` 及其子元素，避免在系統啟用「減少動態效果」時強制將彈幕 `transition-duration` 覆寫為 `0.05s`（50ms）導致彈幕瞬間飛過畫面。
+- **修正彈幕懸停提前結束**：為 `src/app/content/components/DanmakuMessage.tsx` 的 `<Button>` 加上 `transition-none`，防止按鈕自身的 `transition-colors` 在懸停／變色時向 `danmu` 外層節點冒泡 `transitionend` 事件而提前結束並銷毀彈幕。
+- **修正彈幕速度設定無效**：`src/domain/impls/Danmaku.ts` 的 `setSpeed()` 改用 `danmu` 官方 `setDurationRange()` API（搭配 `src/domain/impls/danmakuConfig.ts` 的 `getDanmakuDurationRange()`），取代原先直接指派無效屬性 `manager.durationRange` 的錯誤。
+- **強化彈幕容器生命週期與視窗尺寸同步**：`Danmaku.mount()` 新增 `ResizeObserver` 以於視窗縮放時自動呼叫 `manager.format()` 同步容器尺寸，並於 `unmount()` 停止播放與清除觀察器。
+
+### Added
+
+- 新增 `src/domain/impls/danmakuConfig.test.ts` 與 `tests/browser/danmaku.spec.ts`，涵蓋彈幕速度區間對應、`prefers-reduced-motion: reduce` 下的 `transitionDuration` 保護與視窗縮放格式同步回歸測試。
+
+### Build
+
+- 版本升級至 `2.12.1`。
+- 未新增 Chrome 權限（維持 `["storage", "notifications", "tabs"]`）。
+
 ## [2.12.0] - 2026-12-21
 
 ### Added

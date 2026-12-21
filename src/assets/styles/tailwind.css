@@ -196,7 +196,12 @@
   *,
   *::before,
   *::after {
-    transition-duration: 0.05s !important;
     scroll-behavior: auto !important;
+  }
+
+  *:not([data-danmu-container]):not([data-danmu-container] *),
+  *::before,
+  *::after {
+    transition-duration: 0.05s !important;
   }
 }
