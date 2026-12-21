@@ -97,7 +97,7 @@
     "tailwind-merge": "^2.5.4",
     "type-fest": "^4.27.0",
     "unstorage": "^1.13.1",
-    "valibot": "^1.4.2"
+    "valibot": "^1.6.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
