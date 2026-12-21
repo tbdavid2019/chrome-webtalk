@@ -101,7 +101,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
-    "@semantic-release/changelog": "^6.0.3",
+    "@semantic-release/changelog": "^8.0.0",
     "@semantic-release/exec": "^7.1.0",
     "@semantic-release/git": "^10.0.1",
     "@svgr/core": "8.1.0",
