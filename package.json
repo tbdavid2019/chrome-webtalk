@@ -72,7 +72,7 @@
     "@rtco/client": "^0.3.3",
     "@tailwindcss/typography": "^0.5.15",
     "@webcomponents/custom-elements": "^1.6.0",
-    "@webext-core/messaging": "^2.1.0",
+    "@webext-core/messaging": "^4.0.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "danmu": "^0.14.0",
