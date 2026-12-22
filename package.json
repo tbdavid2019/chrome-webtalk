@@ -88,7 +88,7 @@
     "react-use": "^17.5.1",
     "react-virtuoso": "^4.12.0",
     "remark-breaks": "^4.0.0",
-    "remark-gfm": "^4.0.0",
+    "remark-gfm": "^4.0.1",
     "remesh": "^4.2.2",
     "remesh-logger": "^4.1.0",
     "remesh-react": "^4.1.2",
