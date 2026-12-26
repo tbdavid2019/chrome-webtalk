@@ -19,6 +19,7 @@ import { ToastImpl } from '@/domain/impls/Toast'
 import BlurFade from '@/components/magicui/BlurFade'
 import { Checkbox } from '@/components/ui/Checkbox'
 import Link from '@/components/Link'
+import { useImeGuard } from '@/hooks/useImeGuard'
 import { getUiText } from '@/utils'
 import {
   DEFAULT_DISPLAY_FONT_FAMILY,
@@ -107,6 +108,7 @@ const formSchema = v.object({
   floatingButtonPlacement: v.optional(v.union([v.literal('right'), v.literal('left')]))
 })
 const ProfileForm: FC = () => {
+  const ime = useImeGuard()
   const send = useRemeshSend()
   const toast = ToastImpl.value
 
@@ -130,6 +132,7 @@ const ProfileForm: FC = () => {
   const notificationEnabled = form.watch('notificationEnabled')
 
   const handleSubmit = (userInfo: UserInfo) => {
+    if (ime.isBlocking()) return
     const updated = { ...userInfo }
     updated.globalAvatar = userInfo.avatar
     if (!userInfo.roomAvatarsEnabled) {
@@ -155,6 +158,7 @@ const ProfileForm: FC = () => {
   return (
     <Form {...form}>
       <form
+        {...ime.formProps}
         onSubmit={form.handleSubmit(handleSubmit)}
         autoComplete="off"
         className="relative w-full max-w-[460px] space-y-8 p-6 sm:p-10 pt-20"

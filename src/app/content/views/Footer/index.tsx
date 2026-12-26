@@ -75,6 +75,7 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
   const { setRef: setAutoCompleteListRef } = useTriggerAway(['click'], () => setAutoCompleteListShow(false))
   const shareAutoCompleteListRef = useShareRef(setAutoCompleteListRef, autoCompleteListRef)
   const isComposing = useRef(false)
+  const lastCompositionEndAt = useRef(-Infinity)
   const virtuosoRef = useRef<VirtuosoHandle>(null)
   const [inputLoading, setInputLoading] = useState(false)
   const [isSending, setIsSending] = useState(false)
@@ -396,7 +397,14 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
         e.preventDefault()
         return
       }
-      if (isComposing.current) return
+      if (
+        isComposing.current ||
+        e.nativeEvent.isComposing ||
+        e.keyCode === 229 ||
+        Date.now() - lastCompositionEndAt.current < 120
+      ) {
+        return
+      }
 
       if (autoCompleteListShow && autoCompleteList.length) {
         handleInjectAtSyntax(selectedUser)
@@ -461,6 +469,11 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
   }
 
   const handleCompositionEnd = () => {
+    isComposing.current = false
+    lastCompositionEndAt.current = Date.now()
+  }
+
+  const handleBlur = () => {
     isComposing.current = false
   }
 
@@ -746,6 +759,7 @@ const Footer: FC<{ enableAi?: boolean; isEmbed?: boolean }> = ({ enableAi = true
           onChange={handleChange}
           onCompositionStart={handleCompositionStart}
           onCompositionEnd={handleCompositionEnd}
+          onBlur={handleBlur}
           loading={inputLoading}
           onPaste={handlePaste}
           onKeyDown={handleKeyDown}

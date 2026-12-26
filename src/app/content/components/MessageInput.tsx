@@ -20,6 +20,7 @@ export interface MessageInputProps {
   onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => void
   onCompositionStart?: (e: CompositionEvent<HTMLTextAreaElement>) => void
   onCompositionEnd?: (e: CompositionEvent<HTMLTextAreaElement>) => void
+  onBlur?: () => void
 }
 
 /**
@@ -38,6 +39,7 @@ const MessageInput = forwardRef<HTMLTextAreaElement, MessageInputProps>(
       onKeyDown,
       onCompositionStart,
       onCompositionEnd,
+      onBlur,
       autoFocus,
       disabled,
       loading,
@@ -74,6 +76,7 @@ const MessageInput = forwardRef<HTMLTextAreaElement, MessageInputProps>(
           spellCheck={false}
           onCompositionStart={onCompositionStart}
           onCompositionEnd={onCompositionEnd}
+          onBlur={onBlur}
           placeholder={placeholder}
           onChange={onChange}
           disabled={disabled || loading}

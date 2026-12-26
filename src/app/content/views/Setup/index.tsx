@@ -10,6 +10,7 @@ import { useRemeshDomain, useRemeshSend } from 'remesh-react'
 import { Button } from '@/components/ui/Button'
 import BlurFade from '@/components/magicui/BlurFade'
 import { Input } from '@/components/ui/Input'
+import { useImeGuard } from '@/hooks/useImeGuard'
 
 const WELCOME_MESSAGES = [
   '嗨，歡迎來到這個網頁聊天室',
@@ -54,6 +55,7 @@ const createWelcomeMessage = (userInfo: UserInfo, body: string, isLast: boolean)
 }
 
 const Setup: FC = () => {
+  const ime = useImeGuard()
   const send = useRemeshSend()
   const userInfoDomain = useRemeshDomain(UserInfoDomain())
   const messageListDomain = useRemeshDomain(MessageListDomain())
@@ -64,6 +66,7 @@ const Setup: FC = () => {
   const canStart = Boolean(userInfo?.name.trim())
 
   const handleSetup = () => {
+    if (ime.isBlocking()) return
     if (!userInfo || !userInfo.name.trim()) {
       setErrorHint('請先輸入暱稱再開始聊天')
       return
@@ -122,6 +125,7 @@ const Setup: FC = () => {
       aria-label="首次使用設定"
     >
       <form
+        {...ime.formProps}
         className="m-auto flex flex-col items-center justify-center gap-y-5 px-6 pb-20"
         onSubmit={(event) => {
           event.preventDefault()
