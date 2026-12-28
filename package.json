@@ -93,7 +93,7 @@
     "remesh-logger": "^4.1.0",
     "remesh-react": "^4.1.2",
     "rxjs": "^7.8.1",
-    "sonner": "^1.7.0",
+    "sonner": "^2.0.8",
     "tailwind-merge": "^2.5.4",
     "type-fest": "^4.27.0",
     "unstorage": "^1.13.1",
