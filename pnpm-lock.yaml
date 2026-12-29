@@ -109,8 +109,8 @@ importers:
         specifier: ^1.4.4
         version: 1.4.4(@types/react-dom@18.3.1)(@types/react@18.3.12)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@resreq/event-hub':
-        specifier: ^1.6.0
-        version: 1.6.0
+        specifier: ^1.7.2
+        version: 1.7.2
       '@resreq/timer':
         specifier: ^1.1.6
         version: 1.1.6
@@ -2007,8 +2007,8 @@ packages:
       react-dom:
         optional: true
 
-  '@resreq/event-hub@1.6.0':
-    resolution: {integrity: sha512-SEzPuAc2bQdMV9cKrBIjW3EvntpU8NcBxdgdEo9yLKAeRfvdM4oM/sG8pFPRZOpYwOytaJqWGqwjc+RSRFFTvQ==}
+  '@resreq/event-hub@1.7.2':
+    resolution: {integrity: sha512-8zbACYupTvvM+MyPcPvRRbyMgWfVIXDfAZ2M7RIgmE4AscN9nuQrhTnOPgN2ikrx9Op4TLofasQlue9w0sQkmg==}
 
   '@resreq/timer@1.1.6':
     resolution: {integrity: sha512-D8aLPVuRz9ShraIHPU4v9hSWS7HhEDDm4ww9PkqwGRFMvlR3BQ/34UX0Do77PNdpqgJFp4eiRH02gHiV31/3Rw==}
@@ -7852,11 +7852,11 @@ snapshots:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
 
-  '@resreq/event-hub@1.6.0': {}
+  '@resreq/event-hub@1.7.2': {}
 
   '@resreq/timer@1.1.6':
     dependencies:
-      '@resreq/event-hub': 1.6.0
+      '@resreq/event-hub': 1.7.2
 
   '@rolldown/binding-android-arm-eabi@1.5.0':
     optional: true
