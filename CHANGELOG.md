@@ -4,7 +4,7 @@
 
 ### Security
 
-- **Dependabot 警示修復**：透過 pnpm overrides 升級 `node-forge` 至 `1.5.0`、`domutils` 至 `^4.1.0`、`postcss-selector-parser`（6.x）至 `6.1.6`、`minimatch`（11.x）至 `11.0.31`，清除全部 open 警示。
+- **Dependabot 警示修復**：透過 pnpm overrides 升級 `node-forge` 至 `1.5.0`、`domutils` 至 `^4.1.0`、`postcss-selector-parser`（6.x）至 `6.1.6`、`minimatch`（11.x）至 `11.0.31`，清除全部 open 警示；另升級 `sonner` 至 `^2.0.8`、`typescript` 至 `^7.1.2`、`semantic-release` 全套至最新大版（changelog `^8.0.0`，需 Node ≥26，CD workflow 改用 Node 26）。
 
 ### Build
 
