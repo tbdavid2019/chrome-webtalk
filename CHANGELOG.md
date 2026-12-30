@@ -4,7 +4,7 @@
 
 ### Security
 
-- **Dependabot 警示修復**：透過 pnpm overrides 升級 `node-forge` 至 `1.5.0`、`domutils` 至 `^4.1.0`、`postcss-selector-parser`（6.x）至 `6.1.6`，清除全部 open 警示。
+- **Dependabot 警示修復**：透過 pnpm overrides 升級 `node-forge` 至 `1.5.0`、`domutils` 至 `^4.1.0`、`postcss-selector-parser`（6.x）至 `6.1.6`、`minimatch`（11.x）至 `11.0.31`，清除全部 open 警示。
 
 ### Build
 
