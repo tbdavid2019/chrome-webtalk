@@ -38,6 +38,8 @@ WebTalk Embed 有純聊天 `webtalk-chat.js` 與含 AI 摘要／對話的 `webta
 
 ## 🆕 近期更新
 
+- 🔒 **安全性更新 (v2.12.5)**：升級 `node-forge`、`domutils`、`postcss-selector-parser` 至修復版，清除 Dependabot 警示；未新增 Chrome 權限。
+
 - 🔀 **AI 代理優先順位切換為 GLSoft Primary + Groq Fallback (v2.12.4)**：
   - Worker 新增 `LLM_PREFER_FALLBACK` 切換旗標（於 `wrangler.jsonc` 啟用），在保留原有 Groq `LLM_API_KEY` Secret 的前提下以 `https://llm.glsoft.ai/v1`（`group/lite`）作為 Primary，異常時自動切換回 Groq；未新增 Chrome 權限。
 

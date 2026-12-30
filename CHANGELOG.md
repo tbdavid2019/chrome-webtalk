@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## [2.12.5] - 2026-12-30
+
+### Security
+
+- **Dependabot 警示修復**：透過 pnpm overrides 升級 `node-forge` 至 `1.5.0`、`domutils` 至 `^4.1.0`、`postcss-selector-parser`（6.x）至 `6.1.6`，清除全部 open 警示。
+
+### Build
+
+- 版本升級至 `2.12.5`。
+- 未新增 Chrome 權限（維持 `["storage", "notifications", "tabs"]`）。
+
 ## [2.12.4] - 2026-12-21
 
 ### Changed
